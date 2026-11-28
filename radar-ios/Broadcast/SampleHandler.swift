@@ -104,7 +104,7 @@ final class SampleHandler: RPBroadcastSampleHandler {
         if stoppedForHeat {
             stoppedForHeat = false
             lastFingerprint = nil
-        lastOCRAt = -Double.infinity
+            lastOCRAt = -Double.infinity
             lastConfirmedFastText = ""
             lastFrameAt = -Double.infinity
             RadarEnvironment.readingStore?.update {
@@ -236,7 +236,7 @@ final class SampleHandler: RPBroadcastSampleHandler {
             // An offer candidate must not crop away lifecycle evidence.
             let fastPayment = RadarPaymentParser.parse(fast)
             let hasPayment = fastPayment != nil
-            let hasOffer = RadarOfferParser.mightContainOffer(fast) && !hasPayment
+            let hasOffer = RadarOfferParser.mightContainOffer(fast)
             let hasFinance = RadarFinanceParser.mightContainFinancialScreen(fast)
             guard RadarRuntimePolicy.needsAccurateRead(offer: hasOffer, payment: hasPayment, finance: hasFinance,
                 secondsSinceFallback: ProcessInfo.processInfo.systemUptime - lastFallbackAt,
@@ -245,9 +245,10 @@ final class SampleHandler: RPBroadcastSampleHandler {
             // On an offer, leave the top banner outside the first accurate pass.
             // The second cropped pass must still agree on every measurement.
             let initial = try text(in: pixels, level: .accurate,
-                region: hasOffer ? CGRect(x: 0, y: 0, width: 1, height: 0.82)
+                region: hasOffer && !hasPayment ? CGRect(x: 0, y: 0, width: 1, height: 0.82)
                                  : CGRect(x: 0, y: 0, width: 1, height: 1))
-            if let firstPayment = RadarPaymentParser.parse(initial) {
+            let explicitOfferAction = initial.localizedCaseInsensitiveContains("Aceitar") || initial.localizedCaseInsensitiveContains("Tenho interesse")
+            if let firstPayment = RadarPaymentParser.parse(initial), !explicitOfferAction {
                 let verifiedPayment = firstPayment == fastPayment ? firstPayment : RadarPaymentParser.parse(try text(in: pixels, level: .accurate))
                 if firstPayment == verifiedPayment {
                     let saved = RadarEnvironment.paymentStore?.observe(firstPayment, at: now) == true
