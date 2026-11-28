@@ -71,7 +71,7 @@ final class SampleHandler: RPBroadcastSampleHandler {
     override func broadcastFinished() {
         RadarEnvironment.journeyStore?.update { $0.finish(at: Date(), interrupted: stoppedForHeat) }
         RadarEnvironment.sharedDefaults?.set(false, forKey: "broadcastActive")
-        RadarEnvironment.readingStore?.update { $0.phase = "stopped" }
+        RadarEnvironment.readingStore?.update { $0.phase = "stopped"; $0.runtimeEvent("broadcast_finished", "ReplayKit encerrou a transmissão; causa não informada") }
     }
 
     override func processSampleBuffer(_ sampleBuffer: CMSampleBuffer, with sampleBufferType: RPSampleBufferType) {
@@ -88,7 +88,15 @@ final class SampleHandler: RPBroadcastSampleHandler {
                 $0.runtimeEvent("thermal_state", "Estado informado pelo iOS: \(level). " + thermalLabel)
             }
         }
+        if now - journeyHeartbeatAt >= 10 {
+            journeyHeartbeatAt = now
+            RadarEnvironment.journeyStore?.update { $0.heartbeat(at: Date()) }
+        }
         if RadarRuntimePolicy.shouldStopForHeat(thermalLevel: level) {
+            if now - heartbeatAt >= 2 {
+                heartbeatAt = now
+                RadarEnvironment.readingStore?.update { $0.lastFrameAt = Date() }
+            }
             if !stoppedForHeat {
                 stoppedForHeat = true
                 RadarEnvironment.readingStore?.update {
@@ -113,10 +121,6 @@ final class SampleHandler: RPBroadcastSampleHandler {
                 $0.runtimeEvent("thermal_resume", thermalLabel)
                 $0.runtime?.thermal = thermalLabel
             }
-        }
-        if now - journeyHeartbeatAt >= 10 {
-            journeyHeartbeatAt = now
-            RadarEnvironment.journeyStore?.update { $0.heartbeat(at: Date()) }
         }
         guard now - lastFrameAt >= RadarRuntimePolicy.frameInterval(thermalLevel: level),
               let pixels = CMSampleBufferGetImageBuffer(sampleBuffer) else { return }
@@ -238,7 +242,8 @@ final class SampleHandler: RPBroadcastSampleHandler {
             let hasPayment = fastPayment != nil
             let hasOffer = RadarOfferParser.mightContainOffer(fast)
             let hasFinance = RadarFinanceParser.mightContainFinancialScreen(fast)
-            guard RadarRuntimePolicy.needsAccurateRead(offer: hasOffer, payment: hasPayment, finance: hasFinance,
+            let periodicRecovery = ProcessInfo.processInfo.systemUptime - lastFallbackAt >= 12
+            guard periodicRecovery || RadarRuntimePolicy.needsAccurateRead(offer: hasOffer, payment: hasPayment, finance: hasFinance,
                 secondsSinceFallback: ProcessInfo.processInfo.systemUptime - lastFallbackAt,
                 thermalLevel: ProcessInfo.processInfo.thermalState.rawValue) else { return }
             lastFallbackAt = ProcessInfo.processInfo.systemUptime
