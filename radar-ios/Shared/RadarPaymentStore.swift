@@ -61,7 +61,9 @@ enum RadarPaymentParser {
             for (index, line) in lines.enumerated() {
                 for label in labels {
                     if line == label, index + 1 < lines.count, let value = RadarFinanceParser.currency(lines[index + 1]) { values.append(value) }
-                    else if line.hasPrefix(label + ":"), let value = RadarFinanceParser.currency(String(line.dropFirst(label.count + 1))) { values.append(value) }
+                    else if line.hasPrefix(label + ":") || line.hasPrefix(label + " r$") {
+                        if let value = RadarFinanceParser.currency(String(line.dropFirst(label.count)).trimmingCharacters(in: CharacterSet(charactersIn: ": "))) { values.append(value) }
+                    }
                 }
             }
             let unique = Set(values)
@@ -232,6 +234,13 @@ struct RadarPaymentState: Codable {
         let paymentFresh = date.timeIntervalSince(paymentStart) < (receipts[index].collectionStartedAt == nil && receipts[index].tripStartedAt != nil ? 4 * 3600 : 900)
         if (evidence.collected || evidence.explicitPaid) && paymentFresh,
            receipts[index].status != .unpaid, receipts[index].amountConflict != true {
+            receipts[index].confirmationSeen = true
+        }
+        if evidence.completionConfirmed, receipts[index].method == .uberApp,
+           let earnings = receipts[index].driverEarnings, earnings > 0,
+           receipts[index].status != .unpaid, receipts[index].amountConflict != true {
+            // Explicit completed trip, app payment method and final driver earnings.
+            receipts[index].amount = earnings
             receipts[index].confirmationSeen = true
         }
         let closesAfterPayment = evidence.finished && !evidence.collection
