@@ -237,10 +237,9 @@ struct RadarPaymentState: Codable {
             receipts[index].confirmationSeen = true
         }
         if evidence.completionConfirmed, receipts[index].method == .uberApp,
-           let earnings = receipts[index].driverEarnings, earnings > 0,
+           receipts[index].amount != nil,
            receipts[index].status != .unpaid, receipts[index].amountConflict != true {
-            // Explicit completed trip, app payment method and final driver earnings.
-            if receipts[index].amount == nil { receipts[index].amount = earnings }
+            // Preserve explicit payment amount; driver earnings are a separate field.
             receipts[index].confirmationSeen = true
         }
         if evidence.completionConfirmed, receipts[index].method == .cash,
