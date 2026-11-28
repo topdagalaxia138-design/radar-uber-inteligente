@@ -243,6 +243,12 @@ struct RadarPaymentState: Codable {
             receipts[index].amount = earnings
             receipts[index].confirmationSeen = true
         }
+        if evidence.completionConfirmed, receipts[index].method == .cash,
+           receipts[index].amount != nil, receipts[index].collectionStartedAt != nil,
+           receipts[index].status != .unpaid, receipts[index].amountConflict != true,
+           evidence.collected || evidence.amountIsFinal {
+            receipts[index].confirmationSeen = true
+        }
         let closesAfterPayment = evidence.finished && !evidence.collection
             && receipts[index].confirmationSeen
         if evidence.completionConfirmed || closesAfterPayment {
