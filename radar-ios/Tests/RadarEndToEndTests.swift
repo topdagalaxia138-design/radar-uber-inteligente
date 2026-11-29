@@ -7,6 +7,14 @@ final class RadarEndToEndTests: XCTestCase {
     func run(_ screens: [String], state: inout RadarPaymentState, offset: Double = 0) {
         for (index, screen) in screens.enumerated() { state.observe(event(screen), at: now.addingTimeInterval(offset + Double(index) * 10)) }
     }
+    func testPickupNavigationObservedOnDevice() {
+        var state = RadarPaymentState()
+        run(["BR-101\n8 min\n6,2 km\nEncontro com Passageiro", "Concluir UberX", "Viagem concluída\nPago pelo aplicativo\nValor pago: R$ 18,53\nSeus ganhos: R$ 18,53"], state: &state)
+        XCTAssertEqual(state.receipts.count, 1)
+        XCTAssertNotNil(state.receipts.first?.acceptedAt)
+        XCTAssertNotNil(state.receipts.first?.completedAt)
+        XCTAssertEqual(state.receivedToday(.uberApp, now: now), 18.53)
+    }
     func testOfferIsOnlyReferenceUntilARealTripBoundary() {
         var state = RadarPaymentState()
         let offer = RadarOffer(fare: 20, pickupMinutes: 2, tripMinutes: 8, pickupKilometers: 1, tripKilometers: 3, rawText: "Comfort")
