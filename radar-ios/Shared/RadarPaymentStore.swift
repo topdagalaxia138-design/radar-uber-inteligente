@@ -41,8 +41,8 @@ enum RadarPaymentParser {
             || $0 == "pagamento pendente" || $0 == "valor nao recebido" }
         result.completionConfirmed = lines.contains { $0 == "viagem concluida" || $0 == "corrida concluida" }
         result.cancelled = lines.contains { $0 == "viagem cancelada" || $0 == "corrida cancelada" }
-        result.accepted = lines.contains { ["iniciar viagem", "iniciar uberx", "iniciar comfort", "iniciar uber comfort", "encontre o passageiro", "a caminho do passageiro", "chegando ao passageiro", "aguarde o passageiro"].contains($0) }
-        result.inProgress = lines.contains { ["viagem em andamento", "concluir viagem", "encerrar viagem", "concluir uberx", "concluir comfort", "concluir uber comfort", "encerrar uberx", "encerrar comfort"].contains($0) }
+        result.accepted = lines.contains { $0.hasPrefix("encontro com ") || ["iniciar viagem", "iniciar uberx", "iniciar comfort", "iniciar uber comfort", "encontre o passageiro", "a caminho do passageiro", "chegando ao passageiro", "aguarde o passageiro"].contains($0) }
+        result.inProgress = lines.contains { ["finalizar viagem", "finalizar uberx", "finalizar comfort", "viagem em andamento", "concluir viagem", "encerrar viagem", "concluir uberx", "concluir comfort", "concluir uber comfort", "encerrar uberx", "encerrar comfort"].contains($0) }
         result.newTrip = result.accepted || result.inProgress
         result.explicitPaid = lines.contains { ["pagamento aprovado", "pagamento realizado", "pagamento confirmado", "pago pelo aplicativo", "pagamento feito pelo app"].contains($0) }
         guard result.collection || result.collected || result.finished || result.completionConfirmed || result.unpaid || result.newTrip || result.cancelled || result.explicitPaid else { return nil }
