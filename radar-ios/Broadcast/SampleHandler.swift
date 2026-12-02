@@ -100,7 +100,7 @@ final class SampleHandler: RPBroadcastSampleHandler {
             if !stoppedForHeat {
                 stoppedForHeat = true
                 RadarEnvironment.readingStore?.update {
-                    $0.phase = "paused"
+                    $0.phase = "thermalPaused"
                     $0.readStatus = "Proteção térmica: OCR suspenso; retomada automática quando o iOS permitir"
                     $0.runtimeEvent("thermal_pause", thermalLabel)
                     if $0.runtime == nil { $0.runtime = RadarRuntimeDiagnostics() }
