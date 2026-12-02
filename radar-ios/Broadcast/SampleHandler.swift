@@ -6,6 +6,7 @@ import CoreVideo
 final class SampleHandler: RPBroadcastSampleHandler {
     private var strategyCache: RadarStrategySnapshot?
     private var strategyCacheAt = Date.distantPast
+    private var regionalReceipts: [RadarReceipt] = []
     private var gate = RadarOfferGate()
     private var history = RadarAdaptiveHistory()
     private var lastFrameAt = -Double.infinity
@@ -34,6 +35,7 @@ final class SampleHandler: RPBroadcastSampleHandler {
         RadarEnvironment.journeyStore?.update { $0.start(at: Date()) }
         journeyHeartbeatAt = -Double.infinity
         strategyCache = nil
+        regionalReceipts = []
         strategyCacheAt = .distantPast
         gate = RadarOfferGate()
         lastFrameAt = -Double.infinity
@@ -340,10 +342,12 @@ final class SampleHandler: RPBroadcastSampleHandler {
         let now = Date()
         if strategyCache == nil || now.timeIntervalSince(strategyCacheAt) >= 30 {
             strategyCache = RadarStrategySnapshot.load(now: now, baseHourly: target)
+            regionalReceipts = RadarEnvironment.paymentStore?.load().receipts ?? []
             strategyCacheAt = now
         }
         let pace = strategyCache?.pace
-        let adaptiveTarget = pace?.recommendedHourly ?? history.target(base: target, now: now)
+        let financialTarget = pace?.recommendedHourly ?? history.target(base: target, now: now)
+        let adaptiveTarget = RadarRealizedStrategy.regionalTarget(base: financialTarget, destination: offer.destination, receipts: regionalReceipts, fuelPerKm: fuel, now: now)
         var settings = RadarDecisionSettings(fuelCostPerKilometer: fuel,
             targetNetPerHour: adaptiveTarget, preferredMinimumFare: 25)
         settings.idleMinutes = max(0, defaults?.double(forKey: "confirmedIdleMinutes") ?? 0)
@@ -360,6 +364,9 @@ final class SampleHandler: RPBroadcastSampleHandler {
         if let pace {
             let budgetNote = String(format: "Meta financeira por hora após combustível: R$ %.2f.", pace.recommendedHourly)
             strategy = [strategy, budgetNote].compactMap { $0 }.joined(separator: " ")
+        }
+        if adaptiveTarget > financialTarget {
+            strategy = [strategy, String(format: "Histórico do destino ajustou a referência para R$ %.2f/h.", adaptiveTarget)].compactMap { $0 }.joined(separator: " ")
         }
         guard let notice = RadarDecisionNotice(decision, destination: offer.destination, strategy: strategy) else {
             if case .insufficient(let reason) = decision {
