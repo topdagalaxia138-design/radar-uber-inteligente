@@ -3,6 +3,7 @@ import SwiftUI
 struct RadarOperationsView: View {
     @Environment(\.scenePhase) private var scenePhase
     @AppStorage("journeyGPSEnabled", store: RadarEnvironment.sharedDefaults) private var gpsEnabled = false
+    @AppStorage("fuelPurchaseLedger", store: RadarEnvironment.sharedDefaults) private var fuelLedger = Data()
     @State private var finance = RadarFinanceState()
     @State private var payments = RadarPaymentState()
     @State private var journeys = RadarJourneyState()
@@ -17,6 +18,7 @@ struct RadarOperationsView: View {
     var body: some View {
         Form {
             trackingSection
+            periodSection
             if let latest = reports.first { currentSection(latest) }
             tripSection
             walletSection
@@ -39,6 +41,35 @@ struct RadarOperationsView: View {
                 try? await Task.sleep(nanoseconds: 3_000_000_000)
             }
         }
+    }
+    private var periodSection: some View {
+        Section("Desempenho • dia, semana e mês") {
+            ForEach([Calendar.Component.day, .weekOfYear, .month], id: \.self) { component in
+                if let period = performanceInterval(component) {
+                    let value = RadarPeriodPerformance.calculate(from: period.start, until: min(period.end, now),
+                        journeys: journeys, distances: distances, payments: payments,
+                        purchases: (try? JSONDecoder().decode([RadarFuelPurchase].self, from: fuelLedger)) ?? [])
+                    Text(component == .day ? "Hoje" : component == .weekOfYear ? "Semana" : "Mês").font(.headline)
+                    LabeledContent("Horas acompanhadas", value: String(format: "%.2f h", value.trackedHours))
+                    LabeledContent("Corridas concluídas capturadas", value: String(value.completedTrips))
+                    money("Abastecimento pago", value.purchases.amount)
+                    money("Abastecimento por hora acompanhada", value.fuelPaidPerHour)
+                    money("Abastecimento por corrida capturada", value.fuelPaidPerTrip)
+                    money("Ganhos individuais identificados", value.confirmedEarnings)
+                    money("Consumo estimado", value.fuelConsumedCost)
+                    money("Margem dos períodos completos", value.contribution)
+                    money("Margem por hora acompanhada", value.hourlyContribution)
+                    if !value.completeCoverage { Text("Cobertura incompleta: não presume lucro.").font(.caption).foregroundStyle(.orange) }
+                }
+            }
+            Text("Abastecimento pago é fluxo de caixa; consumo é custo estimado. Os indicadores abrangem somente registros disponíveis, não confirmam toda a atividade online.").font(.caption)
+        }
+    }
+    private func performanceInterval(_ component: Calendar.Component) -> DateInterval? {
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.timeZone = TimeZone(identifier: "America/Sao_Paulo")!
+        calendar.firstWeekday = 2
+        return calendar.dateInterval(of: component, for: now)
     }
     private var trackingSection: some View {
         Section("Acompanhamento automático") {
