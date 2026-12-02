@@ -20,6 +20,7 @@ struct RadarOperationsView: View {
             if let latest = reports.first { currentSection(latest) }
             tripSection
             walletSection
+            RadarFuelPurchaseSection()
             costsSection
             planningSection
             historySection
