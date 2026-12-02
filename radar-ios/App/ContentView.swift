@@ -455,6 +455,7 @@ struct ContentView: View {
         Form {
             switch route {
             case .fuel:
+                RadarFuelPurchaseSection()
                 Section("Cálculo automático") { fuelFields }
             case .reading:
                 Section("Iniciar a transmissão") {
