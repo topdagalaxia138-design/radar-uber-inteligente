@@ -13,7 +13,7 @@ final class RadarVisionFlowTests: XCTestCase {
         // that may depend on the WindowServer or the VM's graphics device.
         let bitmap = try XCTUnwrap(NSBitmapImageRep(bitmapDataPlanes: nil,
             pixelsWide: 1000, pixelsHigh: 1000, bitsPerSample: 8, samplesPerPixel: 4,
-            hasAlpha: true, colorSpaceName: .deviceRGB, bytesPerRow: 0, bitsPerPixel: 0),
+            hasAlpha: true, isPlanar: false, colorSpaceName: .deviceRGB, bytesPerRow: 0, bitsPerPixel: 0),
             "Could not allocate OCR fixture bitmap")
         let context = try XCTUnwrap(NSGraphicsContext(bitmapImageRep: bitmap),
             "Could not create OCR fixture graphics context")
