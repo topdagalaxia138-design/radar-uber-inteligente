@@ -39,6 +39,8 @@ struct ContentView: View {
     @State private var payments = RadarPaymentState()
     @State private var reading: RadarReadingSnapshot?
     @State private var clock = Date()
+    @State private var strategySnapshot: RadarStrategySnapshot?
+    @State private var strategyUpdatedAt = Date.distantPast
 
     private var active: Bool { reading?.activity(at: clock) == "Recebendo imagens da tela" }
     private var cost: Double? { RadarFuelCost.perKilometer(pricePerLiter: price, kilometersPerLiter: consumption) }
@@ -81,6 +83,10 @@ struct ContentView: View {
                 finance = RadarEnvironment.financeStore?.load() ?? RadarFinanceState()
                 payments = RadarEnvironment.paymentStore?.load() ?? RadarPaymentState()
                 reading = RadarEnvironment.readingStore?.load()
+                if clock.timeIntervalSince(strategyUpdatedAt) >= 5 {
+                    strategySnapshot = RadarStrategySnapshot.load(now: clock, baseHourly: target)
+                    strategyUpdatedAt = clock
+                }
                 try? await Task.sleep(nanoseconds: 1_000_000_000)
             }
         }
@@ -156,6 +162,17 @@ struct ContentView: View {
         VStack(alignment: .leading, spacing: 12) {
             Label("ESTRATÉGIA RADAR", systemImage: "chart.line.uptrend.xyaxis")
                 .font(.headline).foregroundStyle(RadarPalette.green)
+            if let snapshot = strategySnapshot {
+                Text(snapshot.advice.action.rawValue).font(.headline)
+                Text(snapshot.advice.detail).font(.caption)
+                if let pace = snapshot.pace {
+                    Text("Referência por hora após combustível: " + pace.recommendedHourly.formatted(.currency(code: "BRL"))).font(.caption)
+                    if let remaining = pace.remainingBudget {
+                        Text("Falta para o orçamento semanal: " + remaining.formatted(.currency(code: "BRL"))).font(.caption)
+                    }
+                }
+                Divider()
+            }
             if let cycle = RadarPassStrategy.activeCycle(movements: finance.movements ?? [], receipts: payments.receipts, now: clock) {
                 Text("Passe • ciclo de 24 horas").font(.headline)
                 Text("Vence: " + cycle.expiresAt.formatted(date: .abbreviated, time: .shortened))
@@ -188,6 +205,17 @@ struct ContentView: View {
                 Text("Aguardando histórico de ofertas.").font(.caption)
             }
             Text("Ofertas observadas não comprovam demanda, lucro real ou retorno com passageiro.").font(.caption2).foregroundStyle(.secondary)
+            if let cost {
+                let results = RadarRealizedStrategy.cityResults(receipts: payments.receipts, fuelPerKm: cost, now: clock).filter { $0.count >= 3 }
+                if !results.isEmpty {
+                    Divider()
+                    Text("Resultados de corridas por destino").font(.headline)
+                    ForEach(Array(results.prefix(5)), id: \.city) { result in
+                        Text(result.city + " • " + String(result.count) + " corridas • " + result.estimatedNetPerHour.formatted(.currency(code: "BRL")) + "/h").font(.caption)
+                    }
+                    Text("Ganhos exibidos menos combustível estimado; não inclui espera entre corridas nem custos fixos.").font(.caption2).foregroundStyle(.secondary)
+                }
+            }
         }.frame(maxWidth: .infinity, alignment: .leading).padding(18).cardSurface()
     }
 
