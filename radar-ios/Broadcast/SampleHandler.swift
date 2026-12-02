@@ -334,7 +334,9 @@ final class SampleHandler: RPBroadcastSampleHandler {
         }
         let target = defaults?.double(forKey: "targetNetPerHour") ?? 0
         let now = Date()
-        let adaptiveTarget = history.target(base: target, now: now)
+        let plan = RadarWeeklyPlan.configured(in: defaults)
+        let pace = RadarFinancialPace.calculate(plan: plan, baseHourly: target)
+        let adaptiveTarget = pace?.recommendedHourly ?? history.target(base: target, now: now)
         var settings = RadarDecisionSettings(fuelCostPerKilometer: fuel,
             targetNetPerHour: adaptiveTarget, preferredMinimumFare: 25)
         settings.idleMinutes = max(0, defaults?.double(forKey: "confirmedIdleMinutes") ?? 0)
@@ -347,6 +349,10 @@ final class SampleHandler: RPBroadcastSampleHandler {
             strategy = allowance < 0
                 ? "Retorno vazio de mesma distância compromete a meta."
                 : String(format: "Retorno vazio de mesma distância: até %.0f min para manter a meta.", allowance)
+        }
+        if let pace {
+            let budgetNote = String(format: "Meta financeira por hora após combustível: R$ %.2f.", pace.recommendedHourly)
+            strategy = [strategy, budgetNote].compactMap { $0 }.joined(separator: " ")
         }
         guard let notice = RadarDecisionNotice(decision, destination: offer.destination, strategy: strategy) else {
             if case .insufficient(let reason) = decision {
