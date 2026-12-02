@@ -2,7 +2,7 @@ import SwiftUI
 
 struct RadarWeeklyPlanView: View {
     @AppStorage("weeklyRentalPlan", store: RadarEnvironment.sharedDefaults) private var rental = 832.22
-    @AppStorage("monthlyPersonalGoal", store: RadarEnvironment.sharedDefaults) private var monthlyGoal = 1000.0
+    @AppStorage("monthlyPersonalGoal", store: RadarEnvironment.sharedDefaults) private var monthlyGoal = 900.0
     @AppStorage("plannedWorkDays", store: RadarEnvironment.sharedDefaults) private var days = 7
     @AppStorage("plannedHoursPerDay", store: RadarEnvironment.sharedDefaults) private var hours = 6.0
 
