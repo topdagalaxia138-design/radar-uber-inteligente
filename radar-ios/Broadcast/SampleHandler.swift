@@ -4,6 +4,8 @@ import UserNotifications
 import CoreVideo
 
 final class SampleHandler: RPBroadcastSampleHandler {
+    private var strategyCache: RadarStrategySnapshot?
+    private var strategyCacheAt = Date.distantPast
     private var gate = RadarOfferGate()
     private var history = RadarAdaptiveHistory()
     private var lastFrameAt = -Double.infinity
@@ -31,6 +33,8 @@ final class SampleHandler: RPBroadcastSampleHandler {
         }
         RadarEnvironment.journeyStore?.update { $0.start(at: Date()) }
         journeyHeartbeatAt = -Double.infinity
+        strategyCache = nil
+        strategyCacheAt = .distantPast
         gate = RadarOfferGate()
         lastFrameAt = -Double.infinity
         lastFingerprint = nil
@@ -334,8 +338,11 @@ final class SampleHandler: RPBroadcastSampleHandler {
         }
         let target = defaults?.double(forKey: "targetNetPerHour") ?? 0
         let now = Date()
-        let plan = RadarWeeklyPlan.configured(in: defaults)
-        let pace = RadarFinancialPace.calculate(plan: plan, baseHourly: target)
+        if strategyCache == nil || now.timeIntervalSince(strategyCacheAt) >= 30 {
+            strategyCache = RadarStrategySnapshot.load(now: now, baseHourly: target)
+            strategyCacheAt = now
+        }
+        let pace = strategyCache?.pace
         let adaptiveTarget = pace?.recommendedHourly ?? history.target(base: target, now: now)
         var settings = RadarDecisionSettings(fuelCostPerKilometer: fuel,
             targetNetPerHour: adaptiveTarget, preferredMinimumFare: 25)
