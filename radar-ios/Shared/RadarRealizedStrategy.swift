@@ -29,6 +29,41 @@ struct RadarRealizedStrategy {
         }.sorted { $0.estimatedNetPerHour > $1.estimatedNetPerHour }
     }
 
+    // Compare predicted and realized contribution rates within the same
+    // destination and time band. Independent days prevent one unusual shift
+    // from dominating. Never reduce the financial floor from this evidence.
+    static func regionalTarget(base: Double, destination: String?, receipts: [RadarReceipt],
+                               fuelPerKm: Double, now: Date) -> Double {
+        guard base.isFinite, base > 0, fuelPerKm.isFinite, fuelPerKm >= 0,
+              let city = RadarAdaptiveHistory.city(in: destination) else { return base }
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.timeZone = TimeZone(identifier: "America/Sao_Paulo")!
+        let band = calendar.component(.hour, from: now) / 3
+        var seen = Set<String>()
+        var days: [Date: [Double]] = [:]
+        for receipt in receipts {
+            guard let start = receipt.acceptedAt, let end = receipt.completedAt,
+                  start < end, end <= now, now.timeIntervalSince(end) <= 28 * 86400,
+                  receipt.cancelledAt == nil, let offer = receipt.offer, offer.destinationCity == city,
+                  calendar.component(.hour, from: start) / 3 == band,
+                  let earned = receipt.driverEarnings, earned.isFinite, earned >= 0,
+                  offer.fare.isFinite, offer.minutes.isFinite, offer.minutes > 0,
+                  offer.kilometers.isFinite, offer.kilometers >= 0,
+                  seen.insert(receipt.id).inserted else { continue }
+            let predicted = (offer.fare - offer.kilometers * fuelPerKm) * 60 / offer.minutes
+            let actual = (earned - offer.kilometers * fuelPerKm) * 3600 / end.timeIntervalSince(start)
+            guard predicted.isFinite, predicted > 0, actual.isFinite else { continue }
+            days[calendar.startOfDay(for: start), default: []].append(max(0, min(2, actual / predicted)))
+        }
+        guard days.count >= 3, days.values.reduce(0, { $0 + $1.count }) >= 5 else { return base }
+        func median(_ values: [Double]) -> Double {
+            let sorted = values.sorted()
+            return (sorted[(sorted.count - 1) / 2] + sorted[sorted.count / 2]) / 2
+        }
+        let ratio = median(days.values.map(median))
+        return base * min(1.20, max(1, 1 / max(0.5, ratio)))
+    }
+
     // A scenario, not a learned probability: maximum empty minutes affordable
     // at a specified empty distance while maintaining the driver's target.
     static func affordableEmptyMinutes(fare: Double, tripMinutes: Double, tripKm: Double,
