@@ -40,7 +40,7 @@ extension RadarWeeklyPlan {
             monthlyPersonalGoal: defaults?.object(forKey: "monthlyPersonalGoal") as? Double ?? 900,
             workDays: defaults?.object(forKey: "plannedWorkDays") as? Int ?? 6,
             hoursPerDay: defaults?.object(forKey: "plannedHoursPerDay") as? Double ?? 6,
-            passBudget: defaults?.object(forKey: "plannedWeeklyPassBudget") as? Double,
+            passBudget: (defaults?.object(forKey: "plannedWeeklyPassBudget") as? Double).flatMap { $0 >= 0 ? $0 : nil },
             ownership: ownership,
             monthlyVehicleBudget: defaults?.object(forKey: "monthlyVehicleBudget") as? Double)
     }
