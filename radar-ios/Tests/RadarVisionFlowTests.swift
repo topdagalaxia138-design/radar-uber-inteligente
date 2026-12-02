@@ -9,17 +9,40 @@ import XCTest
 final class RadarVisionFlowTests: XCTestCase {
     let now = ISO8601DateFormatter().date(from: "2026-11-24T15:00:00Z")!
     func recognize(_ rows: [(String, CGFloat, CGFloat)]) throws -> String {
-        let image = NSImage(size: NSSize(width: 1000, height: 1000), flipped: false) { rect in
-            NSColor.white.setFill(); rect.fill()
-            let attributes: [NSAttributedString.Key: Any] = [.font: NSFont.systemFont(ofSize: 32), .foregroundColor: NSColor.black]
-            for (text, x, y) in rows { text.draw(at: NSPoint(x: x, y: y), withAttributes: attributes) }
-            return true
+        // Render an explicit pixel buffer, not a lazy NSImage representation
+        // that may depend on the WindowServer or the VM's graphics device.
+        let bitmap = try XCTUnwrap(NSBitmapImageRep(bitmapDataPlanes: nil,
+            pixelsWide: 1000, pixelsHigh: 1000, bitsPerSample: 8, samplesPerPixel: 4,
+            hasAlpha: true, colorSpaceName: .deviceRGB, bytesPerRow: 0, bitsPerPixel: 0),
+            "Could not allocate OCR fixture bitmap")
+        let context = try XCTUnwrap(NSGraphicsContext(bitmapImageRep: bitmap),
+            "Could not create OCR fixture graphics context")
+        NSGraphicsContext.saveGraphicsState()
+        NSGraphicsContext.current = context
+        NSColor.white.setFill()
+        NSBezierPath(rect: NSRect(x: 0, y: 0, width: 1000, height: 1000)).fill()
+        let attributes: [NSAttributedString.Key: Any] = [
+            .font: NSFont.systemFont(ofSize: 32), .foregroundColor: NSColor.black
+        ]
+        for (text, x, y) in rows {
+            text.draw(at: NSPoint(x: x, y: y), withAttributes: attributes)
         }
-        let pixels = try XCTUnwrap(image.cgImage(forProposedRect: nil, context: nil, hints: nil))
+        NSGraphicsContext.restoreGraphicsState()
+        let pixels = try XCTUnwrap(bitmap.cgImage, "Could not create OCR fixture CGImage")
         let request = VNRecognizeTextRequest()
         request.recognitionLevel = .accurate
         request.recognitionLanguages = ["pt-BR", "en-US"]
-        try VNImageRequestHandler(cgImage: pixels).perform([request])
+        // Hosted macOS machines may not expose a usable accelerated Vision
+        // device. These tests exercise real OCR, using the CPU on the build Mac.
+        request.usesCPUOnly = true
+        do {
+            try VNImageRequestHandler(cgImage: pixels, orientation: .up, options: [:]).perform([request])
+        } catch {
+            let failure = error as NSError
+            XCTFail("Vision OCR failed on CPU: domain=\(failure.domain), code=\(failure.code), description=\(failure.localizedDescription)")
+            throw error
+        }
+        XCTAssertFalse(request.results?.isEmpty ?? true, "Vision returned no text for rendered fixture")
         return RadarScreenText.render((request.results ?? []).compactMap { result in
             guard let text = result.topCandidates(1).first?.string else { return nil }
             return RadarTextRegion(text: text, x: Double(result.boundingBox.minX), y: Double(result.boundingBox.minY),
