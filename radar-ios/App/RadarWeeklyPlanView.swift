@@ -3,12 +3,13 @@ import SwiftUI
 struct RadarWeeklyPlanView: View {
     @AppStorage("weeklyRentalPlan", store: RadarEnvironment.sharedDefaults) private var rental = 832.22
     @AppStorage("monthlyPersonalGoal", store: RadarEnvironment.sharedDefaults) private var monthlyGoal = 900.0
-    @AppStorage("plannedWorkDays", store: RadarEnvironment.sharedDefaults) private var days = 7
+    @AppStorage("plannedWorkDays", store: RadarEnvironment.sharedDefaults) private var days = 6
     @AppStorage("plannedHoursPerDay", store: RadarEnvironment.sharedDefaults) private var hours = 6.0
 
     @AppStorage("vehicleOwnership", store: RadarEnvironment.sharedDefaults) private var ownership = RadarVehicleOwnership.rented.rawValue
     @AppStorage("monthlyVehicleBudget", store: RadarEnvironment.sharedDefaults) private var vehicleBudget = 0.0
-    private enum NumberField: Hashable { case rental, vehicle, goal }
+    @AppStorage("plannedWeeklyPassBudget", store: RadarEnvironment.sharedDefaults) private var passBudget = -1.0
+    private enum NumberField: Hashable { case rental, vehicle, goal, pass }
     @FocusState private var editingNumber: NumberField?
     @State private var finance = RadarFinanceState()
     @State private var payments = RadarPaymentState()
@@ -17,7 +18,7 @@ struct RadarWeeklyPlanView: View {
 
     private var plan: RadarWeeklyPlan {
         RadarWeeklyPlan(rental: rental, monthlyPersonalGoal: monthlyGoal,
-                        workDays: days, hoursPerDay: hours, passBudget: nil,
+                        workDays: days, hoursPerDay: hours, passBudget: passBudget >= 0 ? passBudget : nil,
                         ownership: RadarVehicleOwnership(rawValue: ownership), monthlyVehicleBudget: vehicleBudget)
     }
     var body: some View {
@@ -54,7 +55,10 @@ struct RadarWeeklyPlanView: View {
                 }
                 Stepper("Dias planejados por semana: \(days)", value: $days, in: 1...7)
                 Stepper("Horas planejadas por dia: \(Int(hours))", value: $hours, in: 1...6, step: 1)
-                Text("Preço do Passe: leitura automática na tela correspondente. O preço unitário não é convertido em despesa semanal sem confirmação de compra.")
+                LabeledContent("Orçamento semanal do Passe") {
+                    TextField("−1 = desconhecido", value: $passBudget, format: .number).focused($editingNumber, equals: .pass).keyboardType(.numbersAndPunctuation).multilineTextAlignment(.trailing).frame(width: 125)
+                }
+                Text("Use −1 se ainda não souber, 0 se não utiliza Passe. Orçamento não é cobrança efetiva.")
                     .font(.caption)
                 if let goal = plan.weeklyPersonalGoal, let totalHours = plan.plannedHours {
                     valueRow("Meta pessoal equivalente por semana", goal)
@@ -64,7 +68,7 @@ struct RadarWeeklyPlanView: View {
                 }
                 if let hourly = plan.plannedHourlyRequirement {
                     valueRow("Referência por hora após combustível", hourly)
-                    Text("Distribui aluguel previsto, Passe previsto e meta pessoal pelas horas planejadas. Não prevê demanda, espera ou retorno e não altera o filtro das ofertas.")
+                    Text("Distribui aluguel previsto, Passe previsto e meta pessoal pelas horas planejadas. Não prevê demanda, espera ou retorno. A referência compõe o alvo financeiro das ofertas quando o orçamento está completo.")
                         .font(.caption)
                 }
             }
