@@ -185,7 +185,16 @@ struct RadarPaymentState: Codable {
             receipts[index].missingEvidence = "Sequência expirada; aguardando uma nova viagem identificada"
             message = receipts[index].missingEvidence!; return
         }
-        if receipts[index].status == .received { return }
+        if receipts[index].status == .received {
+            // A later explicit completion screen can supply earnings omitted
+            // during collection. Do not modify the confirmed receipt amount.
+            if evidence.completionConfirmed, receipts[index].driverEarnings == nil,
+               let earnings = evidence.driverEarnings, earnings.isFinite, earnings >= 0,
+               let end = receipts[index].completedAt, date.timeIntervalSince(end) <= 120 {
+                receipts[index].driverEarnings = earnings
+            }
+            return
+        }
         if evidence.cancelled {
             guard receipts[index].completedAt == nil else { return }
             receipts[index].cancelledAt = date; receipts[index].phase = .cancelled
