@@ -2,6 +2,7 @@ import SwiftUI
 
 struct RadarFuelPurchaseSection: View {
     @AppStorage("fuelPurchaseLedger", store: RadarEnvironment.sharedDefaults) private var stored = Data()
+    @AppStorage("fuelPricePerLiter", store: RadarEnvironment.sharedDefaults) private var decisionPrice = 0.0
     @State private var amount = ""
     @State private var price = ""
     @State private var kind = RadarFuelKind.premium
@@ -48,11 +49,11 @@ struct RadarFuelPurchaseSection: View {
             Button("Registrar abastecimento") {
                 guard let item = draft else { return }
                 save(entries + [item])
-                if error.isEmpty { amount = ""; editing = false }
+                if error.isEmpty { decisionPrice = item.pricePerLiter; amount = ""; editing = false }
             }.disabled(draft == nil)
             if !error.isEmpty { Text(error).foregroundStyle(.red) }
             Button("Concluir digitação") { editing = false }
-            Text("Registre apenas abastecimentos destinados aos aplicativos. O gasto pago é diferente do consumo estimado por GPS; não descontamos ambos no mesmo resultado.").font(.caption)
+            Text("O último preço registrado atualiza a estimativa por km; o consumo médio configurado permanece. Misturas de combustíveis podem alterar o consumo real. Registre apenas abastecimentos destinados aos aplicativos. O gasto pago é diferente do consumo estimado por GPS; não descontamos ambos no mesmo resultado.").font(.caption)
         }
         Section("Total abastecido") {
             ForEach([Calendar.Component.day, .weekOfYear, .month], id: \.self) { period in

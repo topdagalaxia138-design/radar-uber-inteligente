@@ -7,6 +7,25 @@ final class RadarEndToEndTests: XCTestCase {
     func run(_ screens: [String], state: inout RadarPaymentState, offset: Double = 0) {
         for (index, screen) in screens.enumerated() { state.observe(event(screen), at: now.addingTimeInterval(offset + Double(index) * 10)) }
     }
+    func testOfferToPaymentToWeeklyProgressWithoutDuplicate() throws {
+        let text = "UberX\nR$ 65,00\n5 min (3 km)\n33 min (25,7 km)\nDestino de teste\nAceitar"
+        guard case .complete(let offer) = RadarOfferParser.parse(text) else { return XCTFail("Offer not parsed") }
+        let settings = RadarDecisionSettings(fuelCostPerKilometer: 0.307, targetNetPerHour: 40, preferredMinimumFare: 25)
+        guard case .accept = RadarDecisionEngine.evaluate(offer, settings: settings) else { return XCTFail("Expected approval") }
+        var finance = RadarFinanceState()
+        finance.observe(.init(screen: "Ganhos", values: [.weeklyTrips: 31], weekKey: RadarFinanceParser.weekKey(at: now)), at: now)
+        var payments = RadarPaymentState()
+        payments.observeOffer(offer, at: now)
+        XCTAssertEqual(RadarTripProgress(finance: finance, payments: payments, now: now).total, 31)
+        run(["Iniciar UberX", "Concluir UberX", "Viagem concluída\nPago pelo aplicativo\nValor pago: R$ 65,00\nSeus ganhos: R$ 65,00"], state: &payments, offset: 1)
+        let later = now.addingTimeInterval(60)
+        XCTAssertEqual(payments.receivedToday(.uberApp, now: later), 65)
+        XCTAssertEqual(RadarTripProgress(finance: finance, payments: payments, now: later).total, 32)
+        payments.observe(event("Viagem concluída"), at: later)
+        XCTAssertEqual(RadarTripProgress(finance: finance, payments: payments, now: later).total, 32)
+        finance.observe(.init(screen: "Ganhos", values: [.weeklyTrips: 32], weekKey: RadarFinanceParser.weekKey(at: later)), at: later)
+        XCTAssertEqual(RadarTripProgress(finance: finance, payments: payments, now: later).total, 32)
+    }
     func testPickupNavigationObservedOnDevice() {
         var state = RadarPaymentState()
         run(["BR-101\n8 min\n6,2 km\nEncontro com Passageiro", "Concluir UberX", "Viagem concluída\nPago pelo aplicativo\nValor pago: R$ 18,53\nSeus ganhos: R$ 18,53"], state: &state)
