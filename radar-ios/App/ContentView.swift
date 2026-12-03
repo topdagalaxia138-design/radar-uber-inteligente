@@ -129,6 +129,10 @@ struct ContentView: View {
                         .font(.subheadline.bold()).frame(maxWidth: .infinity, alignment: .leading)
                         .padding(18).cardSurface()
                 }
+                NavigationLink { RadarExpansionView() } label: {
+                    Label("99, inDrive, mapas e manutenção", systemImage: "map").font(.subheadline.bold())
+                        .frame(maxWidth: .infinity, alignment: .leading).padding(18).cardSurface()
+                }
                 criteriaCard
                 Text("Valores lidos na Uber. Não há conexão direta com sua conta.")
                     .font(.caption).foregroundStyle(.secondary).padding(.horizontal, 4)

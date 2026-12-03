@@ -266,6 +266,17 @@ final class SampleHandler: RPBroadcastSampleHandler {
                 status("Plataforma não confirmada; nenhum dado financeiro importado")
                 return
             }
+            if otherPlatform, let platform = initialSources.first,
+               let evidence = RadarPaymentParser.parse(initial),
+               !RadarOfferParser.mightContainOffer(initial) {
+                let second = try text(in: pixels, level: .accurate)
+                if RadarPlatform.identify(second) == platform,
+                   RadarPaymentParser.parse(second) == evidence {
+                    let saved = RadarEnvironment.externalPaymentStore(platform)?.observe(evidence, at: now) == true
+                    status(saved ? platform.rawValue + ": etapa de pagamento registrada separadamente" : "Registro externo indisponível")
+                }
+                return
+            }
             let explicitOfferAction = initial.localizedCaseInsensitiveContains("Aceitar") || initial.localizedCaseInsensitiveContains("Tenho interesse")
             if !otherPlatform, let firstPayment = RadarPaymentParser.parse(initial), !explicitOfferAction {
                 let verifiedPayment = firstPayment == fastPayment ? firstPayment : RadarPaymentParser.parse(try text(in: pixels, level: .accurate))
@@ -330,6 +341,7 @@ final class SampleHandler: RPBroadcastSampleHandler {
                 return
             }
             if offer.platform == .uber { RadarEnvironment.paymentStore?.observeOffer(offer, at: now) }
+            else { RadarEnvironment.externalPaymentStore(offer.platform)?.observeOffer(offer, at: now) }
             evaluate(offer, deadline: now.addingTimeInterval(7))
             lastConfirmedFastText = fast; lastConfirmedReadAt = readTime
         } catch {

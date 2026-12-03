@@ -27,6 +27,10 @@ enum RadarEnvironment {
     static let paymentStore: RadarPaymentStore? = sharedContainerURL.map {
         RadarPaymentStore(url: $0.appendingPathComponent("payment-receipts.json"))
     }
+    static func externalPaymentStore(_ platform: RadarPlatform) -> RadarPaymentStore? {
+        guard platform != .uber else { return nil }
+        return sharedContainerURL.map { RadarPaymentStore(url: $0.appendingPathComponent(platform == .ninetyNine ? "99-receipts.json" : "indrive-receipts.json")) }
+    }
     static let financeStore: RadarFinanceStore? = sharedContainerURL.map {
         RadarFinanceStore(url: $0.appendingPathComponent("finance-observations.json"))
     }
