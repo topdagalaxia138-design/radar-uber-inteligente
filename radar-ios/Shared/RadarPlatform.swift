@@ -5,7 +5,7 @@ enum RadarPlatform: String, Codable, CaseIterable {
 
     // Exact product/header evidence only. A fare, address or phone number
     // containing 99 is not platform evidence.
-    static func identify(_ text: String) -> Self? {
+    static func candidates(_ text: String) -> [Self] {
         let lines = text.components(separatedBy: .newlines).map {
             $0.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
         }
@@ -18,6 +18,10 @@ enum RadarPlatform: String, Codable, CaseIterable {
                 }
             }
         }
+        return matches
+    }
+    static func identify(_ text: String) -> Self? {
+        let matches = candidates(text)
         return matches.count == 1 ? matches.first : nil
     }
 }

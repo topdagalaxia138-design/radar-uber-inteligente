@@ -244,7 +244,9 @@ final class SampleHandler: RPBroadcastSampleHandler {
             if fast == lastConfirmedFastText && readTime - lastConfirmedReadAt < 4 { return }
             // Payment/trip screens can contain a product and a price too.
             // An offer candidate must not crop away lifecycle evidence.
-            let fastPayment = RadarPaymentParser.parse(fast)
+            let sources = RadarPlatform.candidates(fast)
+            let external = sources.contains { $0 != .uber }
+            let fastPayment = external ? nil : RadarPaymentParser.parse(fast)
             let hasPayment = fastPayment != nil
             let hasOffer = RadarOfferParser.mightContainOffer(fast)
             let hasFinance = RadarFinanceParser.mightContainFinancialScreen(fast)
@@ -256,10 +258,16 @@ final class SampleHandler: RPBroadcastSampleHandler {
             // On an offer, leave the top banner outside the first accurate pass.
             // The second cropped pass must still agree on every measurement.
             let initial = try text(in: pixels, level: .accurate,
-                region: hasOffer && !hasPayment ? CGRect(x: 0, y: 0, width: 1, height: 0.82)
+                region: hasOffer && !hasPayment && !external ? CGRect(x: 0, y: 0, width: 1, height: 0.82)
                                  : CGRect(x: 0, y: 0, width: 1, height: 1))
+            let initialSources = RadarPlatform.candidates(initial)
+            let otherPlatform = external || initialSources.contains { $0 != .uber }
+            if otherPlatform && (sources.count != 1 || initialSources != sources) {
+                status("Plataforma não confirmada; nenhum dado financeiro importado")
+                return
+            }
             let explicitOfferAction = initial.localizedCaseInsensitiveContains("Aceitar") || initial.localizedCaseInsensitiveContains("Tenho interesse")
-            if let firstPayment = RadarPaymentParser.parse(initial), !explicitOfferAction {
+            if !otherPlatform, let firstPayment = RadarPaymentParser.parse(initial), !explicitOfferAction {
                 let verifiedPayment = firstPayment == fastPayment ? firstPayment : RadarPaymentParser.parse(try text(in: pixels, level: .accurate))
                 if firstPayment == verifiedPayment {
                     let saved = RadarEnvironment.paymentStore?.observe(firstPayment, at: now) == true
@@ -278,7 +286,7 @@ final class SampleHandler: RPBroadcastSampleHandler {
                 }
                 return
             }
-            if RadarFinanceParser.mightContainFinancialScreen(initial) {
+            if !otherPlatform && RadarFinanceParser.mightContainFinancialScreen(initial) {
                 let first = RadarFinanceParser.parse(initial, now: now)
                 let fastFinance = RadarFinanceParser.parse(fast, now: now)
                 let second = RadarFinanceState.confirmedReading(first, fastFinance) != nil ? fastFinance : RadarFinanceParser.parse(try text(in: pixels, level: .accurate), now: now)
@@ -301,7 +309,7 @@ final class SampleHandler: RPBroadcastSampleHandler {
             let outcome = try RadarOfferReader.read(initialText: initial,
                 accurateFull: { initial },
                 accurateCard: { try text(in: pixels, level: .accurate,
-                    region: CGRect(x: 0, y: 0, width: 1, height: 0.75)) })
+                    region: otherPlatform ? CGRect(x: 0, y: 0, width: 1, height: 1) : CGRect(x: 0, y: 0, width: 1, height: 0.75)) })
             if outcome.attempted {
                 RadarEnvironment.readingStore?.update {
                     $0.attemptAt = Date()
@@ -321,7 +329,7 @@ final class SampleHandler: RPBroadcastSampleHandler {
                 RadarEnvironment.readingStore?.update { $0.runtimeEvent("late_read", "Aviso não enviado: leitura de 5 segundos ou mais") }
                 return
             }
-            RadarEnvironment.paymentStore?.observeOffer(offer, at: now)
+            if offer.platform == .uber { RadarEnvironment.paymentStore?.observeOffer(offer, at: now) }
             evaluate(offer, deadline: now.addingTimeInterval(7))
             lastConfirmedFastText = fast; lastConfirmedReadAt = readTime
         } catch {
@@ -347,7 +355,7 @@ final class SampleHandler: RPBroadcastSampleHandler {
         }
         let pace = strategyCache?.pace
         let financialTarget = pace?.recommendedHourly ?? history.target(base: target, now: now)
-        let adaptiveTarget = RadarRealizedStrategy.regionalTarget(base: financialTarget, destination: offer.destination, receipts: regionalReceipts, fuelPerKm: fuel, now: now)
+        let adaptiveTarget = offer.platform != .uber ? financialTarget : RadarRealizedStrategy.regionalTarget(base: financialTarget, destination: offer.destination, receipts: regionalReceipts, fuelPerKm: fuel, now: now)
         var settings = RadarDecisionSettings(fuelCostPerKilometer: fuel,
             targetNetPerHour: adaptiveTarget, preferredMinimumFare: 25)
         settings.idleMinutes = max(0, defaults?.double(forKey: "confirmedIdleMinutes") ?? 0)
@@ -391,13 +399,13 @@ final class SampleHandler: RPBroadcastSampleHandler {
             }
             return
         }
-        history.observe(offer, fuelPerKm: fuel, now: now)
+        if offer.platform == .uber { history.observe(offer, fuelPerKm: fuel, now: now) }
         defaults?.set(try? JSONEncoder().encode(history), forKey: "observedRateHistory")
         defaults?.set(history.samples.count, forKey: "observedOfferCount")
         defaults?.set(adaptiveTarget, forKey: "adaptiveTarget")
-        let offerLabel = String(format: "Oferta R$ %.2f • %.0f min • %.1f km", offer.fare,
+        let offerLabel = offer.platform.rawValue + " • " + String(format: "Oferta R$ %.2f • %.0f min • %.1f km", offer.fare,
                                 offer.totalMinutes ?? 0, offer.totalKilometers ?? 0)
-        let summary = String(format: "R$ %.2f • %.0f min • %.1f km",
+        let summary = offer.platform.rawValue + " • " + String(format: "R$ %.2f • %.0f min • %.1f km",
                              offer.fare, offer.totalMinutes ?? 0, offer.totalKilometers ?? 0)
         let record = RadarDecisionRecord(id: UUID().uuidString, offerKey: offer.measurementKey,
             summary: summary, title: notice.title, detail: notice.subtitle,

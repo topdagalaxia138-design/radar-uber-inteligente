@@ -8,13 +8,14 @@ struct RadarOffer: Equatable {
     let tripKilometers: Double?
     let rawText: String
     var destination: String? = nil
+    var platform: RadarPlatform = .uber
 
     func hasSameMeasurements(as other: RadarOffer) -> Bool {
         func equal(_ a: Double?, _ b: Double?) -> Bool {
             guard let a, let b, a.isFinite, b.isFinite else { return false }
             return abs(a - b) < 0.001
         }
-        return abs(fare - other.fare) < 0.001
+        return platform == other.platform && abs(fare - other.fare) < 0.001
             && equal(pickupMinutes, other.pickupMinutes) && equal(tripMinutes, other.tripMinutes)
             && equal(pickupKilometers, other.pickupKilometers) && equal(tripKilometers, other.tripKilometers)
     }
@@ -57,6 +58,13 @@ enum RadarOfferParser {
         let lines = normalized.components(separatedBy: .newlines)
             .map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }.filter { !$0.isEmpty }
 
+        let platforms = RadarPlatform.candidates(text)
+        guard platforms.count <= 1 else { return .incomplete("Plataformas conflitantes.") }
+        let platform = platforms.first ?? .uber
+        let external = platform != .uber
+        if external && !lines.contains(where: { ["aceitar", "aceitar corrida", "aceitar viagem"].contains($0.lowercased()) }) {
+            return .incomplete("Oferta de outra plataforma sem ação explícita de aceite.")
+        }
         // Ignore unit prices, but never choose arbitrarily between two total fares.
         let money = try! NSRegularExpression(pattern: #"R\$\s*(\d{1,4}(?:\.\d{2})?)(?![\d.])"#)
         let isPriority = lines.contains { $0.localizedCaseInsensitiveContains("Priority") }
@@ -99,12 +107,12 @@ enum RadarOfferParser {
 
         if let pickup, let trip {
             return .complete(RadarOffer(fare: fare, pickupMinutes: pickup.minutes,
-                tripMinutes: trip.minutes, pickupKilometers: pickup.km, tripKilometers: trip.km, rawText: text))
+                tripMinutes: trip.minutes, pickupKilometers: pickup.km, tripKilometers: trip.km, rawText: text, platform: platform))
         }
 
         // Observed UberX/Priority card: pickup row then trip row, without textual labels.
         // Require the product, offer action and exactly two complete metric rows.
-        guard lines.contains(where: { ($0.range(of: #"\b(?:Uber\s*X|(?:Uber\s+)?Comfort)\b"#, options: [.regularExpression, .caseInsensitive]) != nil || $0.localizedCaseInsensitiveContains("Priority")) }),
+        guard !external, lines.contains(where: { ($0.range(of: #"\b(?:Uber\s*X|(?:Uber\s+)?Comfort)\b"#, options: [.regularExpression, .caseInsensitive]) != nil || $0.localizedCaseInsensitiveContains("Priority")) }),
               lines.contains(where: { $0.localizedCaseInsensitiveContains("Tenho interesse")
                   || $0.localizedCaseInsensitiveContains("Aceitar") }) else {
             return .incomplete("Tela não identificada como cartão de oferta compatível.")

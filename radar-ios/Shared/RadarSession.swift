@@ -70,13 +70,13 @@ struct RadarWeeklyLedger: Codable {
 
 extension RadarOffer {
     var identityKey: String {
-        "\(fare)|\(pickupMinutes ?? -1)|\(tripMinutes ?? -1)|\(pickupKilometers ?? -1)|\(tripKilometers ?? -1)|\(destination ?? "")"
+        "\(platform.rawValue)|\(fare)|\(pickupMinutes ?? -1)|\(tripMinutes ?? -1)|\(pickupKilometers ?? -1)|\(tripKilometers ?? -1)|\(destination ?? "")"
     }
 }
 
 extension RadarOffer {
     // Diagnostic key deliberately excludes addresses and raw OCR.
     var measurementKey: String {
-        "\(fare)|\(pickupMinutes ?? -1)|\(tripMinutes ?? -1)|\(pickupKilometers ?? -1)|\(tripKilometers ?? -1)"
+        "\(platform.rawValue)|\(fare)|\(pickupMinutes ?? -1)|\(tripMinutes ?? -1)|\(pickupKilometers ?? -1)|\(tripKilometers ?? -1)"
     }
 }
