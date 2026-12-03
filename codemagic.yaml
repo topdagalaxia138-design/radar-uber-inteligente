@@ -15,6 +15,7 @@ workflows:
           if ! command -v xcodegen >/dev/null 2>&1; then
             brew install xcodegen
           fi
+          swift radar-ios/scripts/generate_icon.swift radar-ios/App/Assets.xcassets/AppIcon.appiconset/RadarIcon.png
           xcodegen generate --spec radar-ios/project.yml --project radar-ios
       - name: Testar calculos e leitura
         script: |
