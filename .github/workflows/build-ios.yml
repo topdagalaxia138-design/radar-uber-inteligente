@@ -23,8 +23,8 @@ jobs:
         uses: actions/checkout@v4
       - name: Install XcodeGen
         run: brew install xcodegen
-      - name: Generate branded app icon
-        run: swift radar-ios/scripts/generate_icon.swift radar-ios/App/Assets.xcassets/AppIcon.appiconset/RadarIcon.png
+      - name: Verify approved 3D app icon
+        run: test "$(git hash-object radar-ios/App/Assets.xcassets/AppIcon.appiconset/RadarIcon.png)" = e12f9c1b19c8b993b8d2ccc6861c5e36404d94d8
       - name: Generate Xcode project
         run: xcodegen generate --spec radar-ios/project.yml --project radar-ios
       - name: Test decision, parsing and financial core

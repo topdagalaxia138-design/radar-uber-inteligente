@@ -15,7 +15,7 @@ workflows:
           if ! command -v xcodegen >/dev/null 2>&1; then
             brew install xcodegen
           fi
-          swift radar-ios/scripts/generate_icon.swift radar-ios/App/Assets.xcassets/AppIcon.appiconset/RadarIcon.png
+          test "$(git hash-object radar-ios/App/Assets.xcassets/AppIcon.appiconset/RadarIcon.png)" = e12f9c1b19c8b993b8d2ccc6861c5e36404d94d8
           xcodegen generate --spec radar-ios/project.yml --project radar-ios
       - name: Testar calculos e leitura
         script: |
