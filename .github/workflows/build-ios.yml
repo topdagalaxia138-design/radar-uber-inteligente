@@ -25,6 +25,11 @@ jobs:
         run: brew install xcodegen
       - name: Verify approved 3D app icon
         run: test "$(git hash-object radar-ios/App/Assets.xcassets/AppIcon.appiconset/RadarIcon.png)" = e12f9c1b19c8b993b8d2ccc6861c5e36404d94d8
+      - name: Prepare notification extension icon
+        run: |
+          sips -z 60 60 radar-ios/App/Assets.xcassets/AppIcon.appiconset/RadarIcon.png --out radar-ios/Broadcast/RadarNotificationIcon.png
+          sips -z 120 120 radar-ios/App/Assets.xcassets/AppIcon.appiconset/RadarIcon.png --out radar-ios/Broadcast/RadarNotificationIcon@2x.png
+          sips -z 180 180 radar-ios/App/Assets.xcassets/AppIcon.appiconset/RadarIcon.png --out radar-ios/Broadcast/RadarNotificationIcon@3x.png
       - name: Generate Xcode project
         run: xcodegen generate --spec radar-ios/project.yml --project radar-ios
       - name: Test decision, parsing and financial core

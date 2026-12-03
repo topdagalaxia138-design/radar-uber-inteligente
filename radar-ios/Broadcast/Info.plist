@@ -10,7 +10,9 @@
   <key>CFBundleName</key><string>$(PRODUCT_NAME)</string>
   <key>CFBundlePackageType</key><string>XPC!</string>
   <key>CFBundleShortVersionString</key><string>1.0</string>
-  <key>CFBundleVersion</key><string>26</string>
+  <key>CFBundleVersion</key><string>27</string>
+  <key>CFBundleIconFiles</key><array><string>RadarNotificationIcon</string></array>
+  <key>CFBundleIcons</key><dict><key>CFBundlePrimaryIcon</key><dict><key>CFBundleIconFiles</key><array><string>RadarNotificationIcon</string></array><key>UIPrerenderedIcon</key><true/></dict></dict>
   <key>NSExtension</key>
   <dict>
     <key>RPBroadcastProcessMode</key>

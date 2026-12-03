@@ -26,6 +26,24 @@ final class SampleHandler: RPBroadcastSampleHandler {
     private var stoppedForHeat = false
     private var retriedOffers: Set<String> = []
     private let processingLock = NSLock()
+    private var lastWatchdogAt = -Double.infinity
+    private let watchdogID = "radar-capture-watchdog"
+    // Single pending alert, renewed only when frames arrive. It reports missing
+    // recent frames, not a diagnosis of why ReplayKit stopped.
+    private func renewWatchdog(at uptime: Double) {
+        guard uptime - lastWatchdogAt >= 10 else { return }
+        lastWatchdogAt = uptime
+        let content = UNMutableNotificationContent()
+        content.title = "Radar • confira o monitoramento"
+        content.body = "Sem confirmação recente de captura. Quando estiver estacionado, confira se Radar Leitura continua ativo."
+        content.sound = .default
+        content.threadIdentifier = "radar-monitor"
+        let trigger = UNTimeIntervalNotificationTrigger(timeInterval: 35, repeats: false)
+        UNUserNotificationCenter.current().add(UNNotificationRequest(identifier: watchdogID, content: content, trigger: trigger))
+    }
+    private func clearWatchdog() {
+        UNUserNotificationCenter.current().removePendingNotificationRequests(withIdentifiers: [watchdogID])
+    }
 
     override func broadcastStarted(withSetupInfo setupInfo: [String: NSObject]?) {
         guard RadarEnvironment.sharedContainerAvailable else {
@@ -53,6 +71,8 @@ final class SampleHandler: RPBroadcastSampleHandler {
         lastThermalLevel = nil
         stoppedForHeat = false
         retriedOffers = []
+        lastWatchdogAt = -Double.infinity
+        renewWatchdog(at: ProcessInfo.processInfo.systemUptime)
         let defaults = RadarEnvironment.sharedDefaults
         if let data = defaults?.data(forKey: "observedRateHistory"),
            let saved = try? JSONDecoder().decode(RadarAdaptiveHistory.self, from: data) {
@@ -70,15 +90,25 @@ final class SampleHandler: RPBroadcastSampleHandler {
     override func broadcastPaused() {
         RadarEnvironment.journeyStore?.update { $0.finish(at: Date(), interrupted: true) }
         RadarEnvironment.sharedDefaults?.set(false, forKey: "broadcastActive")
-        RadarEnvironment.readingStore?.update { $0.phase = "paused" }
+        RadarEnvironment.readingStore?.update {
+            $0.phase = "paused"
+            $0.runtimeEvent("broadcast_paused", "ReplayKit informou pausa; motivo não fornecido")
+        }
     }
     override func broadcastResumed() {
         RadarEnvironment.journeyStore?.update { $0.start(at: Date()) }
         journeyHeartbeatAt = -Double.infinity
         RadarEnvironment.sharedDefaults?.set(true, forKey: "broadcastActive")
-        RadarEnvironment.readingStore?.update { $0.phase = "running" }
+        lastWatchdogAt = -Double.infinity
+        lastFingerprint = nil
+        lastFastText = nil
+        lastConfirmedFastText = nil
+        lastFrameAt = -Double.infinity
+        renewWatchdog(at: ProcessInfo.processInfo.systemUptime)
+        RadarEnvironment.readingStore?.update { $0.phase = "running"; $0.runtimeEvent("broadcast_resumed", "ReplayKit informou retomada") }
     }
     override func broadcastFinished() {
+        clearWatchdog()
         RadarEnvironment.journeyStore?.update { $0.finish(at: Date(), interrupted: stoppedForHeat) }
         RadarEnvironment.sharedDefaults?.set(false, forKey: "broadcastActive")
         RadarEnvironment.readingStore?.update { $0.phase = "stopped"; $0.runtimeEvent("broadcast_finished", "ReplayKit encerrou a transmissão; causa não informada") }
@@ -88,6 +118,12 @@ final class SampleHandler: RPBroadcastSampleHandler {
         guard sampleBufferType == .video, processingLock.try() else { return }
         defer { processingLock.unlock() }
         let now = ProcessInfo.processInfo.systemUptime
+        renewWatchdog(at: now)
+        // Update frame liveness independently of the expensive OCR path.
+        if now - heartbeatAt >= 3 {
+            heartbeatAt = now
+            RadarEnvironment.readingStore?.update { $0.lastFrameAt = Date() }
+        }
         let thermal = ProcessInfo.processInfo.thermalState
         let level = thermal.rawValue
         let thermalLabel = level == 0 ? "Normal" : level == 1 ? "Elevado — modo econômico"
@@ -136,6 +172,7 @@ final class SampleHandler: RPBroadcastSampleHandler {
         }
         guard now - lastFrameAt >= RadarRuntimePolicy.frameInterval(thermalLevel: level),
               let pixels = CMSampleBufferGetImageBuffer(sampleBuffer) else { return }
+        lastFrameAt = now
         let fingerprint = frameFingerprint(pixels)
         if fingerprint != nil && fingerprint == lastFingerprint && now - lastOCRAt < RadarRuntimePolicy.unchangedFrameInterval(thermalLevel: level) {
             skippedFrames += 1
@@ -259,7 +296,8 @@ final class SampleHandler: RPBroadcastSampleHandler {
             let hasFinance = RadarFinanceParser.mightContainFinancialScreen(fast)
             let thermalLevel = ProcessInfo.processInfo.thermalState.rawValue
             let periodicRecovery = readTime - lastFallbackAt >= RadarRuntimePolicy.recoveryInterval(thermalLevel: thermalLevel)
-            if fast == lastFastText && !periodicRecovery && readTime - lastFastTextAt < RadarRuntimePolicy.unchangedFrameInterval(thermalLevel: thermalLevel) { return }
+            // Allow retry of an offer or payment whose precise confirmation failed.
+            if !hasOffer && !hasPayment && !hasFinance && fast == lastFastText && !periodicRecovery && readTime - lastFastTextAt < RadarRuntimePolicy.unchangedFrameInterval(thermalLevel: thermalLevel) { return }
             lastFastText = fast
             lastFastTextAt = readTime
             guard !RadarRuntimePolicy.shouldStopForHeat(thermalLevel: thermalLevel) else { return }

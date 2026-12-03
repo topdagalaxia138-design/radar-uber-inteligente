@@ -25,7 +25,12 @@ struct RadarReadingSnapshot: Codable {
     var cardReadSummary: String?
 
     func activity(at now: Date) -> String {
-        if phase == "thermalPaused" { return "OCR pausado pelo estado térmico; transmissão continua" }
+        if phase == "thermalPaused" {
+            guard let frame = lastFrameAt, now.timeIntervalSince(frame) <= 15 else {
+                return "Proteção térmica sem imagens recentes — confira a transmissão"
+            }
+            return "OCR pausado pelo estado térmico; transmissão continua"
+        }
         if phase == "failed" { return "Leitura interrompida com erro" }
         if phase == "paused" { return "Transmissão pausada" }
         if phase != "running" { return "Transmissão encerrada ou ainda não iniciada" }
@@ -35,7 +40,7 @@ struct RadarReadingSnapshot: Codable {
             return "OCR sem resposta recente — reinicie Radar Leitura"
         }
         guard let frame = lastFrameAt else { return "Transmissão iniciada; aguardando a primeira imagem" }
-        if now.timeIntervalSince(frame) > 5 {
+        if now.timeIntervalSince(frame) > 15 {
             return "Sem imagens recentes — mude a tela para conferir a transmissão"
         }
         return "Recebendo imagens da tela"

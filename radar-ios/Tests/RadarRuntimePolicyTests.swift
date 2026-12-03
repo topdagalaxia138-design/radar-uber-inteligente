@@ -2,6 +2,15 @@ import XCTest
 @testable import RadarCore
 
 final class RadarRuntimePolicyTests: XCTestCase {
+    func testThermalStatusRequiresRecentFrames() {
+        let now = Date()
+        var snapshot = RadarReadingSnapshot()
+        snapshot.phase = "thermalPaused"
+        snapshot.lastFrameAt = now.addingTimeInterval(-2)
+        XCTAssertEqual(snapshot.activity(at: now), "OCR pausado pelo estado térmico; transmissão continua")
+        snapshot.lastFrameAt = now.addingTimeInterval(-40)
+        XCTAssertEqual(snapshot.activity(at: now), "Proteção térmica sem imagens recentes — confira a transmissão")
+    }
     func testThermalLoadReducesSamplingAndStopsAtCritical() {
         XCTAssertLessThan(RadarRuntimePolicy.frameInterval(thermalLevel: 0), RadarRuntimePolicy.frameInterval(thermalLevel: 1))
         XCTAssertLessThan(RadarRuntimePolicy.frameInterval(thermalLevel: 1), RadarRuntimePolicy.frameInterval(thermalLevel: 2))
