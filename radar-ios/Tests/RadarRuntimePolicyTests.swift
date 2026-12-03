@@ -18,10 +18,16 @@ final class RadarRuntimePolicyTests: XCTestCase {
     }
     func testIdleScreenDoesNotRequireContinuousPreciseOCR() {
         XCTAssertFalse(RadarRuntimePolicy.needsAccurateRead(offer: false, payment: false, finance: false, secondsSinceFallback: 1))
-        XCTAssertTrue(RadarRuntimePolicy.needsAccurateRead(offer: false, payment: false, finance: false, secondsSinceFallback: 3))
+        XCTAssertTrue(RadarRuntimePolicy.needsAccurateRead(offer: false, payment: false, finance: false, secondsSinceFallback: 8))
         XCTAssertTrue(RadarRuntimePolicy.needsAccurateRead(offer: true, payment: false, finance: false, secondsSinceFallback: 0))
         XCTAssertTrue(RadarRuntimePolicy.needsAccurateRead(offer: false, payment: true, finance: false, secondsSinceFallback: 0))
         XCTAssertTrue(RadarRuntimePolicy.needsAccurateRead(offer: false, payment: false, finance: true, secondsSinceFallback: 0))
+    }
+    func testAdaptiveOCRBudget() {
+        XCTAssertLessThan(RadarRuntimePolicy.unchangedFrameInterval(thermalLevel: 0), RadarRuntimePolicy.unchangedFrameInterval(thermalLevel: 2))
+        XCTAssertEqual(RadarRuntimePolicy.recoveryInterval(thermalLevel: 2), 30)
+        XCTAssertGreaterThan(RadarRuntimePolicy.minimumTextHeight(thermalLevel: 2, fast: true), RadarRuntimePolicy.minimumTextHeight(thermalLevel: 0, fast: true))
+        XCTAssertEqual(RadarRuntimePolicy.minimumTextHeight(thermalLevel: 2, fast: false), RadarRuntimePolicy.minimumTextHeight(thermalLevel: 0, fast: false))
     }
     func testFailureHasOnlyOnePromptRetryAndNoExpiredRetry() {
         XCTAssertTrue(RadarRuntimePolicy.canRetryFailedNotice(age: 2, secondsSinceFailure: 1, alreadyRetried: false))

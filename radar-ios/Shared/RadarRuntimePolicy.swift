@@ -9,11 +9,21 @@ enum RadarRuntimePolicy {
         default: return 0.6
         }
     }
+    // Bound expensive OCR on unchanged frames and on screens without offer/payment evidence.
+    static func unchangedFrameInterval(thermalLevel: Int) -> Double {
+        thermalLevel >= 2 ? 12 : thermalLevel == 1 ? 8 : 5
+    }
+    static func recoveryInterval(thermalLevel: Int) -> Double {
+        thermalLevel >= 2 ? 30 : thermalLevel == 1 ? 16 : 8
+    }
+    static func minimumTextHeight(thermalLevel: Int, fast: Bool) -> Float {
+        fast ? (thermalLevel >= 2 ? 0.012 : 0.008) : 0.005
+    }
     static func shouldStopForHeat(thermalLevel: Int) -> Bool { thermalLevel >= 3 }
 
     static func needsAccurateRead(offer: Bool, payment: Bool, finance: Bool,
                                   secondsSinceFallback: Double, thermalLevel: Int = 0) -> Bool {
-        offer || payment || finance || (thermalLevel < 2 && secondsSinceFallback >= 3)
+        offer || payment || finance || (thermalLevel < 2 && secondsSinceFallback >= recoveryInterval(thermalLevel: thermalLevel))
     }
     static func canRetryFailedNotice(age: Double, secondsSinceFailure: Double, alreadyRetried: Bool) -> Bool {
         !alreadyRetried && age >= 0 && age < 6 && secondsSinceFailure >= 1

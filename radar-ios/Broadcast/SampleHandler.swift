@@ -9,6 +9,8 @@ final class SampleHandler: RPBroadcastSampleHandler {
     private var regionalReceipts: [RadarReceipt] = []
     private var gate = RadarOfferGate()
     private var history = RadarAdaptiveHistory()
+    private var lastFastText: String?
+    private var lastFastTextAt = -Double.infinity
     private var lastFrameAt = -Double.infinity
     private var lastFingerprint: UInt64?
     private var lastOCRAt = -Double.infinity
@@ -38,6 +40,8 @@ final class SampleHandler: RPBroadcastSampleHandler {
         regionalReceipts = []
         strategyCacheAt = .distantPast
         gate = RadarOfferGate()
+        lastFastText = nil
+        lastFastTextAt = -Double.infinity
         lastFrameAt = -Double.infinity
         lastFingerprint = nil
         lastOCRAt = -Double.infinity
@@ -120,6 +124,8 @@ final class SampleHandler: RPBroadcastSampleHandler {
             lastFingerprint = nil
             lastOCRAt = -Double.infinity
             lastConfirmedFastText = ""
+            lastFastText = nil
+            lastFastTextAt = -Double.infinity
             lastFrameAt = -Double.infinity
             RadarEnvironment.readingStore?.update {
                 $0.phase = "running"
@@ -131,7 +137,7 @@ final class SampleHandler: RPBroadcastSampleHandler {
         guard now - lastFrameAt >= RadarRuntimePolicy.frameInterval(thermalLevel: level),
               let pixels = CMSampleBufferGetImageBuffer(sampleBuffer) else { return }
         let fingerprint = frameFingerprint(pixels)
-        if fingerprint != nil && fingerprint == lastFingerprint && now - lastOCRAt < 3.0 {
+        if fingerprint != nil && fingerprint == lastFingerprint && now - lastOCRAt < RadarRuntimePolicy.unchangedFrameInterval(thermalLevel: level) {
             skippedFrames += 1
             if now - heartbeatAt >= 1 {
                 heartbeatAt = now
@@ -198,6 +204,7 @@ final class SampleHandler: RPBroadcastSampleHandler {
         request.regionOfInterest = region
         request.recognitionLanguages = ["pt-BR", "en-US"]
         request.usesLanguageCorrection = false
+        request.minimumTextHeight = RadarRuntimePolicy.minimumTextHeight(thermalLevel: ProcessInfo.processInfo.thermalState.rawValue, fast: level == .fast)
         try VNImageRequestHandler(cvPixelBuffer: pixels).perform([request])
         return RadarScreenText.render((request.results ?? []).compactMap { observation in
             guard let text = observation.topCandidates(1).first?.string else { return nil }
@@ -250,7 +257,12 @@ final class SampleHandler: RPBroadcastSampleHandler {
             let hasPayment = fastPayment != nil
             let hasOffer = RadarOfferParser.mightContainOffer(fast)
             let hasFinance = RadarFinanceParser.mightContainFinancialScreen(fast)
-            let periodicRecovery = ProcessInfo.processInfo.systemUptime - lastFallbackAt >= 12
+            let thermalLevel = ProcessInfo.processInfo.thermalState.rawValue
+            let periodicRecovery = readTime - lastFallbackAt >= RadarRuntimePolicy.recoveryInterval(thermalLevel: thermalLevel)
+            if fast == lastFastText && !periodicRecovery && readTime - lastFastTextAt < RadarRuntimePolicy.unchangedFrameInterval(thermalLevel: thermalLevel) { return }
+            lastFastText = fast
+            lastFastTextAt = readTime
+            guard !RadarRuntimePolicy.shouldStopForHeat(thermalLevel: thermalLevel) else { return }
             guard periodicRecovery || RadarRuntimePolicy.needsAccurateRead(offer: hasOffer, payment: hasPayment, finance: hasFinance,
                 secondsSinceFallback: ProcessInfo.processInfo.systemUptime - lastFallbackAt,
                 thermalLevel: ProcessInfo.processInfo.thermalState.rawValue) else { return }
@@ -260,6 +272,7 @@ final class SampleHandler: RPBroadcastSampleHandler {
             let initial = try text(in: pixels, level: .accurate,
                 region: hasOffer && !hasPayment && !external ? CGRect(x: 0, y: 0, width: 1, height: 0.82)
                                  : CGRect(x: 0, y: 0, width: 1, height: 1))
+            guard !RadarRuntimePolicy.shouldStopForHeat(thermalLevel: ProcessInfo.processInfo.thermalState.rawValue) else { return }
             let initialSources = RadarPlatform.candidates(initial)
             let otherPlatform = external || initialSources.contains { $0 != .uber }
             if otherPlatform && (sources.count != 1 || initialSources != sources) {
@@ -319,8 +332,11 @@ final class SampleHandler: RPBroadcastSampleHandler {
             }
             let outcome = try RadarOfferReader.read(initialText: initial,
                 accurateFull: { initial },
-                accurateCard: { try text(in: pixels, level: .accurate,
-                    region: otherPlatform ? CGRect(x: 0, y: 0, width: 1, height: 1) : CGRect(x: 0, y: 0, width: 1, height: 0.75)) })
+                accurateCard: {
+                    guard !RadarRuntimePolicy.shouldStopForHeat(thermalLevel: ProcessInfo.processInfo.thermalState.rawValue) else { return "" }
+                    return try text(in: pixels, level: .accurate,
+                        region: otherPlatform ? CGRect(x: 0, y: 0, width: 1, height: 1) : CGRect(x: 0, y: 0, width: 1, height: 0.75))
+                })
             if outcome.attempted {
                 RadarEnvironment.readingStore?.update {
                     $0.attemptAt = Date()
