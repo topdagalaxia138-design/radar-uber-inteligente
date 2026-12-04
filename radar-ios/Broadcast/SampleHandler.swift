@@ -308,18 +308,18 @@ final class SampleHandler: RPBroadcastSampleHandler {
             // On an offer, leave the top banner outside the first accurate pass.
             // The second cropped pass must still agree on every measurement.
             let initial = try text(in: pixels, level: .accurate,
-                region: hasOffer && !hasPayment && !external ? CGRect(x: 0, y: 0, width: 1, height: 0.82)
+                region: hasOffer && !hasPayment && !external && !hasFinance ? CGRect(x: 0, y: 0, width: 1, height: 0.82)
                                  : CGRect(x: 0, y: 0, width: 1, height: 1))
             guard !RadarRuntimePolicy.shouldStopForHeat(thermalLevel: ProcessInfo.processInfo.thermalState.rawValue) else { return }
             let initialSources = RadarPlatform.candidates(initial)
             let otherPlatform = external || initialSources.contains { $0 != .uber }
-            if otherPlatform && (sources.count != 1 || initialSources != sources) {
+            if otherPlatform && (initialSources.count != 1 || (!sources.isEmpty && initialSources != sources)) {
                 status("Plataforma não confirmada; nenhum dado financeiro importado")
                 return
             }
             if otherPlatform, let platform = initialSources.first,
                let evidence = RadarPaymentParser.parse(initial),
-               !RadarOfferParser.mightContainOffer(initial) {
+               !initial.components(separatedBy: .newlines).contains(where: { ["aceitar", "aceitar corrida", "aceitar viagem", "aceitar oferta", "tenho interesse"].contains($0.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()) }) {
                 let second = try text(in: pixels, level: .accurate)
                 if RadarPlatform.identify(second) == platform,
                    RadarPaymentParser.parse(second) == evidence {
@@ -328,12 +328,12 @@ final class SampleHandler: RPBroadcastSampleHandler {
                 }
                 return
             }
-            let explicitOfferAction = initial.localizedCaseInsensitiveContains("Aceitar") || initial.localizedCaseInsensitiveContains("Tenho interesse")
+            let explicitOfferAction = initial.components(separatedBy: .newlines).contains { ["aceitar", "aceitar corrida", "aceitar viagem", "aceitar oferta", "tenho interesse"].contains($0.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()) }
             if !otherPlatform, let firstPayment = RadarPaymentParser.parse(initial), !explicitOfferAction {
                 let verifiedPayment = firstPayment == fastPayment ? firstPayment : RadarPaymentParser.parse(try text(in: pixels, level: .accurate))
                 if firstPayment == verifiedPayment {
                     let saved = RadarEnvironment.paymentStore?.observe(firstPayment, at: now) == true
-                    if saved { lastConfirmedFastText = fast; lastConfirmedReadAt = readTime }
+                    if saved { lastConfirmedFastText = fast; lastConfirmedReadAt = readTime; strategyCache = nil }
                     let paymentStatus = saved ? RadarEnvironment.paymentStore?.load().message
                                               : "Não foi possível salvar a etapa de pagamento"
                     RadarEnvironment.readingStore?.update {
@@ -396,6 +396,7 @@ final class SampleHandler: RPBroadcastSampleHandler {
             }
             if offer.platform == .uber { RadarEnvironment.paymentStore?.observeOffer(offer, at: now) }
             else { RadarEnvironment.externalPaymentStore(offer.platform)?.observeOffer(offer, at: now) }
+            strategyCache = nil
             evaluate(offer, deadline: now.addingTimeInterval(7))
             lastConfirmedFastText = fast; lastConfirmedReadAt = readTime
         } catch {
@@ -492,6 +493,16 @@ final class SampleHandler: RPBroadcastSampleHandler {
         content.body = offerLabel + "\n" + notice.body
         content.threadIdentifier = "radar-offers"
         content.userInfo = ["radarDecisionID": recordID]
+        if let icon = Bundle.main.url(forResource: "RadarNotificationIcon", withExtension: "png") {
+            let temporary = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString + ".png")
+            do {
+                try FileManager.default.copyItem(at: icon, to: temporary)
+                defer { try? FileManager.default.removeItem(at: temporary) }
+                content.attachments = [try UNNotificationAttachment(identifier: "radar-approved-icon", url: temporary, options: nil)]
+            } catch {
+                RadarEnvironment.readingStore?.update { $0.runtimeEvent("icon_attachment_failed", "Não foi possível anexar a identidade visual aprovada") }
+            }
+        }
         // A distinct request per decision avoids replacing an earlier banner in place.
         let request = UNNotificationRequest(identifier: "radar-offer-" + recordID, content: content, trigger: nil)
         let submittedAt = Date()
