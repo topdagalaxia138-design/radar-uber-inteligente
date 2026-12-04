@@ -167,10 +167,14 @@ struct RadarPaymentState: Codable {
             && !(lastEvidenceStage == stage && terminal)
         // A repeated collection screen cannot establish a new trip after completion.
         // Require an observed new-trip boundary; otherwise preserve the existing receipt.
-        if boundary || (evidence.collection && (current == nil || (terminal && freshOffer && lastEvidenceStage == "idle"))) {
+        // A clearly completed trip with explicitly labeled driver earnings is useful even if capture started late.
+        // Only bootstrap when there is no current receipt; repeated completion screens reuse it.
+        let standaloneCompletion = current == nil && evidence.completionConfirmed && !evidence.cancelled
+            && evidence.driverEarnings.map { $0.isFinite && $0 >= 0 } == true
+        if boundary || standaloneCompletion || (evidence.collection && (current == nil || (terminal && freshOffer && lastEvidenceStage == "idle"))) {
             if let i = current, !terminal { receipts[i].missingEvidence = "Fim da viagem anterior não observado; valores continuam pendentes" }
             var receipt = RadarReceipt(id: UUID().uuidString, startedAt: date, updatedAt: date)
-            receipt.phase = evidence.inProgress ? .inProgress : evidence.accepted ? .accepted : .collecting
+            receipt.phase = standaloneCompletion ? .completed : evidence.inProgress ? .inProgress : evidence.accepted ? .accepted : .collecting
             if evidence.accepted { receipt.acceptedAt = date }
             if evidence.inProgress { receipt.tripStartedAt = date }
             if let candidateOffer, date.timeIntervalSince(candidateOffer.observedAt) >= 0,
