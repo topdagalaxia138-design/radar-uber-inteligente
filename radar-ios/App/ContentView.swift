@@ -344,7 +344,22 @@ struct ContentView: View {
                     tileHeader("Combustível", icon: "fuelpump.fill")
                     Text(cost.map { String(format: "R$ %.3f/km", $0) } ?? "Configurar")
                         .font(.headline).monospacedDigit()
-                    Text("Preço e consumo salvos").font(.caption2).foregroundStyle(.secondary)
+                    if let today = strategySnapshot?.today {
+                        if let fuel = today.fuelConsumedCost {
+                            Text("Hoje: " + fuel.formatted(.currency(code: "BRL")))
+                                .font(.caption.bold())
+                        }
+                        if let km = today.kilometers {
+                            Text(String(format: "GPS: %.1f km", km)).font(.caption2)
+                        }
+                        Text("Semana: " + (strategySnapshot?.week.fuelConsumedCost.map { $0.formatted(.currency(code: "BRL")) } ?? "Sem dados"))
+                            .font(.caption2).foregroundStyle(.secondary)
+                        if !today.completeCoverage {
+                            Text("Consumo estimado • cobertura parcial").font(.caption2).foregroundStyle(.secondary)
+                        }
+                    } else {
+                        Text("Aguardando dados da jornada").font(.caption2).foregroundStyle(.secondary)
+                    }
                     Text("AJUSTAR ›").font(.system(size: 10, weight: .bold)).foregroundStyle(RadarPalette.green)
                 }.frame(maxWidth: .infinity, minHeight: 142, alignment: .leading).padding(16).cardSurface()
             }.buttonStyle(.plain)
@@ -479,7 +494,7 @@ struct ContentView: View {
         } else {
             Text("Valores inválidos: recomendações ficam indisponíveis.").foregroundStyle(.red)
         }
-        Text("Dados guardados no aparelho. Atualize apenas quando preço ou consumo mudarem. Abastecimento e consumo do turno ainda não são conciliados.")
+        Text("Dados guardados no aparelho. Atualize apenas quando preço ou consumo mudarem. Abastecimentos atualizam o preço de referência; o GPS estima o consumo. O valor abastecido não é descontado novamente do resultado por consumo.")
             .font(.caption)
     }
 
