@@ -23,6 +23,8 @@ final class RadarLocationTracker: NSObject, CLLocationManagerDelegate {
                 if ProcessInfo.processInfo.thermalState == .serious || ProcessInfo.processInfo.thermalState == .critical {
                     self?.stop()
                     self?.status("GPS interrompido por aquecimento; cobertura parcial")
+                } else if RadarEnvironment.sharedDefaults?.bool(forKey: "journeyGPSEnabled") == true {
+                    self?.start()
                 }
             }
     }
