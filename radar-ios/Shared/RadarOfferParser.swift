@@ -62,7 +62,7 @@ enum RadarOfferParser {
         guard platforms.count <= 1 else { return .incomplete("Plataformas conflitantes.") }
         let platform = platforms.first ?? .uber
         let external = platform != .uber
-        if external && !lines.contains(where: { ["aceitar", "aceitar corrida", "aceitar viagem"].contains($0.lowercased()) }) {
+        if external && !lines.contains(where: { ["aceitar", "aceitar corrida", "aceitar viagem", "aceitar oferta", "tenho interesse"].contains($0.lowercased()) }) {
             return .incomplete("Oferta de outra plataforma sem ação explícita de aceite.")
         }
         // Ignore unit prices, but never choose arbitrarily between two total fares.
@@ -112,7 +112,7 @@ enum RadarOfferParser {
 
         // Observed UberX/Priority card: pickup row then trip row, without textual labels.
         // Require the product, offer action and exactly two complete metric rows.
-        guard !external, lines.contains(where: { ($0.range(of: #"\b(?:Uber\s*X|(?:Uber\s+)?Comfort)\b"#, options: [.regularExpression, .caseInsensitive]) != nil || $0.localizedCaseInsensitiveContains("Priority")) }),
+        guard (external || lines.contains(where: { ($0.range(of: #"\b(?:Uber\s*X|(?:Uber\s+)?Comfort)\b"#, options: [.regularExpression, .caseInsensitive]) != nil || $0.localizedCaseInsensitiveContains("Priority")) })),
               lines.contains(where: { $0.localizedCaseInsensitiveContains("Tenho interesse")
                   || $0.localizedCaseInsensitiveContains("Aceitar") }) else {
             return .incomplete("Tela não identificada como cartão de oferta compatível.")
@@ -125,7 +125,7 @@ enum RadarOfferParser {
             return .incomplete("Faltam as duas etapas de tempo e distância; não vou estimar.")
         }
         var offer = RadarOffer(fare: fare, pickupMinutes: rows[0].minutes,
-            tripMinutes: rows[1].minutes, pickupKilometers: rows[0].km, tripKilometers: rows[1].km, rawText: text)
+            tripMinutes: rows[1].minutes, pickupKilometers: rows[0].km, tripKilometers: rows[1].km, rawText: text, platform: platform)
         let addressLines = lines.dropFirst(rows[1].index + 1)
             .prefix { !$0.localizedCaseInsensitiveContains("Tenho interesse")
                 && !$0.localizedCaseInsensitiveContains("Aceitar") }
