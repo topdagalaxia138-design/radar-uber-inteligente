@@ -388,15 +388,21 @@ final class SampleHandler: RPBroadcastSampleHandler {
                 status(outcome.reason)
                 return
             }
+            // Financial tracking must not depend on the notification deadline.
+            // Store only the confirmed offer; acceptance and payment still require evidence.
+            let storedOffer = offer.platform == .uber
+                ? RadarEnvironment.paymentStore?.observeOffer(offer, at: now)
+                : RadarEnvironment.externalPaymentStore(offer.platform)?.observeOffer(offer, at: now)
+            if storedOffer != true {
+                RadarEnvironment.readingStore?.update { $0.runtimeEvent("offer_store_failed", "Oferta confirmada, mas registro indisponível") }
+            }
+            strategyCache = nil
             let elapsed = ProcessInfo.processInfo.systemUptime - started
             guard elapsed < 5.0 else {
                 status("Leitura demorou 5 segundos ou mais; aviso descartado para evitar atraso", forOfferAttempt: true)
                 RadarEnvironment.readingStore?.update { $0.runtimeEvent("late_read", "Aviso não enviado: leitura de 5 segundos ou mais") }
                 return
             }
-            if offer.platform == .uber { RadarEnvironment.paymentStore?.observeOffer(offer, at: now) }
-            else { RadarEnvironment.externalPaymentStore(offer.platform)?.observeOffer(offer, at: now) }
-            strategyCache = nil
             evaluate(offer, deadline: now.addingTimeInterval(7))
             lastConfirmedFastText = fast; lastConfirmedReadAt = readTime
         } catch {
