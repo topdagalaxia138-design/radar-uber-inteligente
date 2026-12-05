@@ -20,7 +20,7 @@ final class RadarLocationTracker: NSObject, CLLocationManagerDelegate {
         manager.pausesLocationUpdatesAutomatically = false
         thermalObserver = NotificationCenter.default.addObserver(forName: ProcessInfo.thermalStateDidChangeNotification,
             object: nil, queue: .main) { [weak self] _ in
-                if ProcessInfo.processInfo.thermalState == .serious || ProcessInfo.processInfo.thermalState == .critical {
+                if ProcessInfo.processInfo.thermalState == .critical {
                     self?.stop()
                     self?.status("GPS interrompido por aquecimento; cobertura parcial")
                 } else if RadarEnvironment.sharedDefaults?.bool(forKey: "journeyGPSEnabled") == true {
@@ -30,8 +30,8 @@ final class RadarLocationTracker: NSObject, CLLocationManagerDelegate {
     }
     func start(requestPermission: Bool = false) {
         guard RadarEnvironment.sharedDefaults?.bool(forKey: "journeyGPSEnabled") == true else { return }
-        guard ProcessInfo.processInfo.thermalState != .serious && ProcessInfo.processInfo.thermalState != .critical else {
-            status("GPS indisponível enquanto o estado térmico estiver sério ou crítico"); return
+        guard ProcessInfo.processInfo.thermalState != .critical else {
+            status("GPS indisponível enquanto o estado térmico estiver crítico"); return
         }
         if manager.authorizationStatus == .notDetermined {
             if requestPermission { manager.requestWhenInUseAuthorization() }
