@@ -112,6 +112,14 @@ final class SampleHandler: RPBroadcastSampleHandler {
         RadarEnvironment.journeyStore?.update { $0.finish(at: Date(), interrupted: stoppedForHeat) }
         RadarEnvironment.sharedDefaults?.set(false, forKey: "broadcastActive")
         RadarEnvironment.readingStore?.update { $0.phase = "stopped"; $0.runtimeEvent("broadcast_finished", "ReplayKit encerrou a transmissão; causa não informada") }
+        // ReplayKit does not distinguish an unexpected stop from a manual stop.
+        // Report the actual state without inventing a cause.
+        let content = UNMutableNotificationContent()
+        content.title = "Radar • leitura encerrada"
+        content.body = "A transmissão terminou. Se não encerrou intencionalmente, reative o Radar quando estiver estacionado."
+        content.sound = .default
+        content.threadIdentifier = "radar-monitor"
+        UNUserNotificationCenter.current().add(UNNotificationRequest(identifier: "radar-capture-ended", content: content, trigger: nil))
     }
 
     override func processSampleBuffer(_ sampleBuffer: CMSampleBuffer, with sampleBufferType: RPSampleBufferType) {
