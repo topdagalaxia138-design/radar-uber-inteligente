@@ -20,7 +20,7 @@ final class RadarRuntimePolicyTests: XCTestCase {
         XCTAssertFalse(RadarRuntimePolicy.shouldStopForHeat(thermalLevel: 0))
         XCTAssertFalse(RadarRuntimePolicy.shouldStopForHeat(thermalLevel: 1))
         XCTAssertFalse(RadarRuntimePolicy.shouldStopForHeat(thermalLevel: 2))
-        XCTAssertEqual(RadarRuntimePolicy.frameInterval(thermalLevel: 2), 2.0)
+        XCTAssertEqual(RadarRuntimePolicy.frameInterval(thermalLevel: 2), 1.2)
         XCTAssertFalse(RadarRuntimePolicy.needsAccurateRead(offer: false, payment: false, finance: false, secondsSinceFallback: 100, thermalLevel: 2))
         XCTAssertTrue(RadarRuntimePolicy.needsAccurateRead(offer: false, payment: false, finance: true, secondsSinceFallback: 0, thermalLevel: 2))
         XCTAssertTrue(RadarRuntimePolicy.shouldStopForHeat(thermalLevel: 3))
@@ -34,8 +34,8 @@ final class RadarRuntimePolicyTests: XCTestCase {
     }
     func testAdaptiveOCRBudget() {
         XCTAssertLessThan(RadarRuntimePolicy.unchangedFrameInterval(thermalLevel: 0), RadarRuntimePolicy.unchangedFrameInterval(thermalLevel: 2))
-        XCTAssertEqual(RadarRuntimePolicy.recoveryInterval(thermalLevel: 2), 30)
-        XCTAssertGreaterThan(RadarRuntimePolicy.minimumTextHeight(thermalLevel: 2, fast: true), RadarRuntimePolicy.minimumTextHeight(thermalLevel: 0, fast: true))
+        XCTAssertEqual(RadarRuntimePolicy.recoveryInterval(thermalLevel: 2), 12)
+        XCTAssertEqual(RadarRuntimePolicy.minimumTextHeight(thermalLevel: 2, fast: true), RadarRuntimePolicy.minimumTextHeight(thermalLevel: 0, fast: true))
         XCTAssertEqual(RadarRuntimePolicy.minimumTextHeight(thermalLevel: 2, fast: false), RadarRuntimePolicy.minimumTextHeight(thermalLevel: 0, fast: false))
     }
     func testFailureHasOnlyOnePromptRetryAndNoExpiredRetry() {
