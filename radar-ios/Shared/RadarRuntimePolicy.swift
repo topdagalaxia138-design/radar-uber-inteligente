@@ -3,21 +3,21 @@ import Foundation
 enum RadarRuntimePolicy {
     static func frameInterval(thermalLevel: Int) -> Double {
         switch thermalLevel {
-        case 1: return 1.2
-        case 2: return 2.0
+        case 1: return 0.9
+        case 2: return 1.2
         case 3: return .infinity
         default: return 0.6
         }
     }
     // Bound expensive OCR on unchanged frames and on screens without offer/payment evidence.
     static func unchangedFrameInterval(thermalLevel: Int) -> Double {
-        thermalLevel >= 2 ? 12 : thermalLevel == 1 ? 8 : 5
+        thermalLevel >= 2 ? 8 : thermalLevel == 1 ? 6 : 5
     }
     static func recoveryInterval(thermalLevel: Int) -> Double {
-        thermalLevel >= 2 ? 30 : thermalLevel == 1 ? 16 : 8
+        thermalLevel >= 2 ? 12 : thermalLevel == 1 ? 10 : 8
     }
     static func minimumTextHeight(thermalLevel: Int, fast: Bool) -> Float {
-        fast ? (thermalLevel >= 2 ? 0.012 : 0.008) : 0.005
+        fast ? 0.008 : 0.005
     }
     static func shouldStopForHeat(thermalLevel: Int) -> Bool { thermalLevel >= 3 }
 
