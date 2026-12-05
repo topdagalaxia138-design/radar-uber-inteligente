@@ -187,7 +187,7 @@ enum RadarDecisionEngine {
         }
         let fuel = (kilometers + settings.repositionKilometers) * settings.fuelCostPerKilometer
         let net = offer.fare - fuel
-        let netPerHour = net / ((minutes + settings.repositionMinutes) / 60)
+        let netPerHour = net / ((minutes + settings.repositionMinutes + settings.idleMinutes) / 60)
 
         guard net > 0 else {
             return .reject(reason: "O combustível estimado consome o valor da corrida.", estimatedNet: net, netPerHour: netPerHour)
