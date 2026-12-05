@@ -127,7 +127,7 @@ final class SampleHandler: RPBroadcastSampleHandler {
         let thermal = ProcessInfo.processInfo.thermalState
         let level = thermal.rawValue
         let thermalLabel = level == 0 ? "Normal" : level == 1 ? "Elevado — modo econômico"
-            : level == 2 ? "Sério — leitura econômica" : "Crítico — OCR suspenso"
+            : level == 2 ? "Sério — leitura ativa" : "Crítico — OCR suspenso"
         if lastThermalLevel != level {
             lastThermalLevel = level
             RadarEnvironment.readingStore?.update {
@@ -269,7 +269,7 @@ final class SampleHandler: RPBroadcastSampleHandler {
             $0.frames += 1
             if $0.runtime == nil { $0.runtime = RadarRuntimeDiagnostics() }
             let level = ProcessInfo.processInfo.thermalState.rawValue
-            $0.runtime?.thermal = level == 0 ? "Normal" : level == 1 ? "Elevado — modo econômico" : "Sério — leitura reduzida"
+            $0.runtime?.thermal = level == 0 ? "Normal" : level == 1 ? "Elevado — modo econômico" : "Sério — leitura ativa"
             $0.runtime?.skippedFrames = skippedFrames
         }
         defer {
@@ -285,15 +285,17 @@ final class SampleHandler: RPBroadcastSampleHandler {
         do {
             let fast = try text(in: pixels, level: .fast)
             let readTime = ProcessInfo.processInfo.systemUptime
-            if fast == lastConfirmedFastText && readTime - lastConfirmedReadAt < 4 { return }
+            // Do not let a previously confirmed fast-text string suppress a new payment screen.
+            // Changed frames can contain small details missed by the fast OCR pass.
             // Payment/trip screens can contain a product and a price too.
             // An offer candidate must not crop away lifecycle evidence.
             let sources = RadarPlatform.candidates(fast)
             let external = sources.contains { $0 != .uber }
-            let fastPayment = external ? nil : RadarPaymentParser.parse(fast)
+            let fastPayment = RadarPaymentParser.parse(fast)
             let hasPayment = fastPayment != nil
             let hasOffer = RadarOfferParser.mightContainOffer(fast)
             let hasFinance = RadarFinanceParser.mightContainFinancialScreen(fast)
+            if !hasPayment && fast == lastConfirmedFastText && readTime - lastConfirmedReadAt < 1.0 { return }
             let thermalLevel = ProcessInfo.processInfo.thermalState.rawValue
             let periodicRecovery = readTime - lastFallbackAt >= RadarRuntimePolicy.recoveryInterval(thermalLevel: thermalLevel)
             // Allow retry of an offer or payment whose precise confirmation failed.
@@ -320,10 +322,11 @@ final class SampleHandler: RPBroadcastSampleHandler {
             if otherPlatform, let platform = initialSources.first,
                let evidence = RadarPaymentParser.parse(initial),
                !initial.components(separatedBy: .newlines).contains(where: { ["aceitar", "aceitar corrida", "aceitar viagem", "aceitar oferta", "tenho interesse"].contains($0.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()) }) {
-                let second = try text(in: pixels, level: .accurate)
+                let second = fastPayment == evidence && sources == initialSources ? fast : try text(in: pixels, level: .accurate)
                 if RadarPlatform.identify(second) == platform,
                    RadarPaymentParser.parse(second) == evidence {
                     let saved = RadarEnvironment.externalPaymentStore(platform)?.observe(evidence, at: now) == true
+                    if saved { lastConfirmedFastText = fast; lastConfirmedReadAt = readTime; strategyCache = nil }
                     status(saved ? platform.rawValue + ": etapa de pagamento registrada separadamente" : "Registro externo indisponível")
                 }
                 return
@@ -396,11 +399,10 @@ final class SampleHandler: RPBroadcastSampleHandler {
             if storedOffer != true {
                 RadarEnvironment.readingStore?.update { $0.runtimeEvent("offer_store_failed", "Oferta confirmada, mas registro indisponível") }
             }
-            strategyCache = nil
             let elapsed = ProcessInfo.processInfo.systemUptime - started
-            guard elapsed < 5.0 else {
-                status("Leitura demorou 5 segundos ou mais; aviso descartado para evitar atraso", forOfferAttempt: true)
-                RadarEnvironment.readingStore?.update { $0.runtimeEvent("late_read", "Aviso não enviado: leitura de 5 segundos ou mais") }
+            guard elapsed < 7.0 else {
+                status("Leitura ultrapassou a janela de 7 segundos; aviso descartado", forOfferAttempt: true)
+                RadarEnvironment.readingStore?.update { $0.runtimeEvent("late_read", "Aviso não enviado: janela de 7 segundos esgotada") }
                 return
             }
             evaluate(offer, deadline: now.addingTimeInterval(7))
@@ -511,7 +513,6 @@ final class SampleHandler: RPBroadcastSampleHandler {
         }
         // A distinct request per decision avoids replacing an earlier banner in place.
         let request = UNNotificationRequest(identifier: "radar-offer-" + recordID, content: content, trigger: nil)
-        let submittedAt = Date()
         let center = UNUserNotificationCenter.current()
         center.getNotificationSettings { settings in
             guard settings.authorizationStatus == .authorized, settings.alertSetting == .enabled else {
@@ -521,7 +522,7 @@ final class SampleHandler: RPBroadcastSampleHandler {
                 }
                 return
             }
-            guard Date() < deadline, Date().timeIntervalSince(submittedAt) < 2.5,
+            guard Date() < deadline,
                   RadarEnvironment.readingStore?.load()?.phase == "running" else {
                 RadarEnvironment.readingStore?.update {
                     $0.markNotice(recordID: recordID, error: "Envio atrasado ou transmissão encerrada", at: Date())
