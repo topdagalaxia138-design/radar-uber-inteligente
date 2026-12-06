@@ -25,7 +25,7 @@ workflows:
           set -euo pipefail
           cd "$CM_BUILD_DIR/radar-ios"
           swift test --skip RadarVisionFlowTests
-      - name: Diagnostico Vision nativo (pendencia explicita de hardware)
+      - name: Validar Vision nativo (obrigatorio para empacotar)
         script: |
           set -euo pipefail
           mkdir -p "$CM_BUILD_DIR/build/sideload"
@@ -37,6 +37,7 @@ workflows:
           fi
           cat "$CM_BUILD_DIR/build/sideload/vision-tests.log"
           cat "$CM_BUILD_DIR/build/sideload/vision-status.txt"
+          grep -qx 'VISION_NATIVE=PASSED' "$CM_BUILD_DIR/build/sideload/vision-status.txt"
       - name: Compilar aplicativo e extensao para iPhone
         script: |
           set -euo pipefail
