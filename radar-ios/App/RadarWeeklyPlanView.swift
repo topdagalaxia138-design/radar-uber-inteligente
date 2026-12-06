@@ -2,7 +2,7 @@ import SwiftUI
 
 struct RadarWeeklyPlanView: View {
     @AppStorage("weeklyRentalPlan", store: RadarEnvironment.sharedDefaults) private var rental = 832.22
-    @AppStorage("monthlyPersonalGoal", store: RadarEnvironment.sharedDefaults) private var monthlyGoal = 900.0
+    @AppStorage("monthlyPersonalGoal", store: RadarEnvironment.sharedDefaults) private var monthlyGoal = RadarWeeklyPlan.defaultMonthlyGoal
     @AppStorage("plannedWorkDays", store: RadarEnvironment.sharedDefaults) private var days = 6
     @AppStorage("plannedHoursPerDay", store: RadarEnvironment.sharedDefaults) private var hours = 6.0
 
@@ -50,9 +50,10 @@ struct RadarWeeklyPlanView: View {
                 HStack {
                     Text("Meta pessoal por mês")
                     Spacer()
-                    TextField("1000", value: $monthlyGoal, format: .number)
+                    TextField("900", value: $monthlyGoal, format: .number)
                         .focused($editingNumber, equals: .goal).keyboardType(.decimalPad).multilineTextAlignment(.trailing).frame(width: 100)
                 }
+                Text("Referência pessoal: R$ 600 a R$ 1.200 por mês. Sua meta configurada é preservada.").font(.caption)
                 Stepper("Dias planejados por semana: \(days)", value: $days, in: 1...7)
                 Stepper("Horas planejadas por dia: \(Int(hours))", value: $hours, in: 1...6, step: 1)
                 LabeledContent("Orçamento semanal do Passe") {
@@ -127,6 +128,7 @@ struct RadarWeeklyPlanView: View {
                 Text("Um lançamento de viagem em dinheiro não informa quanto você recebeu em mãos. Nenhuma linha deste extrato é somada como nova corrida concluída.")
                     .font(.caption)
             }
+            if ownership == RadarVehicleOwnership.rented.rawValue {
             Section("Objetivo de 80 corridas") {
                 let progress = RadarTripProgress(finance: finance, payments: payments, now: clock)
                 Text(progress.label)
@@ -134,6 +136,7 @@ struct RadarWeeklyPlanView: View {
                 Text("Acompanhamento provisório após a última leitura oficial. Benefício depende da locadora; captura parcial não comprova elegibilidade.").font(.caption)
                 Text("Ofertas analisadas não são usadas como viagens concluídas. A semana anterior não é somada à atual.")
                     .font(.caption)
+            }
             }
             Section("Como interpretar o saldo") {
                 Text("Dinheiro recebido diretamente e pagamentos na sua maquininha entram no seu caixa; não abatem automaticamente o aluguel na Uber.")
