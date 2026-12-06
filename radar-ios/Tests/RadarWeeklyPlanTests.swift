@@ -2,6 +2,19 @@ import XCTest
 @testable import RadarCore
 
 final class RadarWeeklyPlanTests: XCTestCase {
+    func testCurrentGoalReferenceAndSavedPreference() throws {
+        XCTAssertEqual(RadarWeeklyPlan.minimumReferenceGoal, 600)
+        XCTAssertEqual(RadarWeeklyPlan.upperReferenceGoal, 1200)
+        XCTAssertEqual(RadarWeeklyPlan().monthlyPersonalGoal, 900)
+        XCTAssertEqual(RadarWeeklyPlan.configured(in: nil).monthlyPersonalGoal, 900)
+        let name = "RadarGoalTest-" + UUID().uuidString
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: name))
+        defer { defaults.removePersistentDomain(forName: name) }
+        defaults.set(600.0, forKey: "monthlyPersonalGoal")
+        XCTAssertEqual(RadarWeeklyPlan.configured(in: defaults).monthlyPersonalGoal, 600)
+        defaults.set(1200.0, forKey: "monthlyPersonalGoal")
+        XCTAssertEqual(RadarWeeklyPlan.configured(in: defaults).monthlyPersonalGoal, 1200)
+    }
     func testNoSourceMeansUnknownNotZero() {
         let overview = RadarWeeklyOverview(plan: .init(), ledger: nil)
         XCTAssertNil(overview.confirmedReceived)
@@ -14,7 +27,7 @@ final class RadarWeeklyPlanTests: XCTestCase {
         let plan = RadarWeeklyPlan()
         XCTAssertTrue(plan.isValid)
         XCTAssertNil(plan.plannedHourlyRequirement)
-        XCTAssertEqual(plan.weeklyPersonalGoal!, 1000 * 12.0 / 52, accuracy: 0.001)
+        XCTAssertEqual(plan.weeklyPersonalGoal!, 900 * 12.0 / 52, accuracy: 0.001)
     }
     func testKnownBudgetChargesRentOnlyOnceAcrossWeek() {
         let plan = RadarWeeklyPlan(rental: 835, monthlyPersonalGoal: 1300,
