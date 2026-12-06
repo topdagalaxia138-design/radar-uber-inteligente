@@ -30,6 +30,29 @@ struct RadarAdaptiveHistory: Codable {
     static func city(in destination: String?) -> String? {
         guard let destination else { return nil }
         let normalized = destination.folding(options: [.diacriticInsensitive, .caseInsensitive], locale: Locale(identifier: "pt_BR"))
+        // Brazilian addresses often end in municipality - UF, or municipality, UF.
+        // Require a state abbreviation and a bounded locality field, never infer
+        // the driver's current location from a destination.
+        let pattern = #"(?i)(?:^|[,;])\s*([\p{L}][\p{L} .’'-]{1,70}?)\s*(?:[-–—,])\s*(AC|AL|AP|AM|BA|CE|DF|ES|GO|MA|MT|MS|MG|PA|PB|PR|PE|PI|RJ|RN|RS|RO|RR|SC|SP|SE|TO)(?=\s*(?:[,;]|$|\d{5}-?\d{3}))"#
+        let expression = try! NSRegularExpression(pattern: pattern)
+        let source = destination as NSString
+        let matches = expression.matches(in: destination, range: NSRange(location: 0, length: source.length))
+        if matches.count == 1, let match = matches.first {
+            let name = source.substring(with: match.range(at: 1)).trimmingCharacters(in: .whitespacesAndNewlines)
+            let state = source.substring(with: match.range(at: 2)).uppercased()
+            let lower = name.lowercased()
+            let streetPrefixes = ["rua ", "av ", "av. ", "avenida ", "rodovia ", "rod. ", "estrada ", "travessa ", "bairro "]
+            if !streetPrefixes.contains(where: { lower.hasPrefix($0) }) {
+                // Preserve existing southern-SC historical keys for compatible records.
+                if state == "SC" {
+                    let localCities = ["Criciúma", "Içara", "Forquilhinha", "Araranguá", "Maracajá", "Nova Veneza", "Siderópolis", "Morro da Fumaça", "Balneário Rincão", "Cocal do Sul", "Urussanga"]
+                    if let known = localCities.first(where: { $0.compare(name, options: [.caseInsensitive, .diacriticInsensitive]) == .orderedSame }) { return known }
+                }
+                let canonical = name.folding(options: [.diacriticInsensitive, .caseInsensitive], locale: Locale(identifier: "pt_BR"))
+                return canonical.capitalized(with: Locale(identifier: "pt_BR")) + " - " + state
+            }
+        }
+        // Legacy local addresses without UF: retain prior behavior, not a nationwide guess.
         let cities = ["Criciúma", "Içara", "Forquilhinha", "Araranguá", "Maracajá", "Nova Veneza", "Siderópolis", "Morro da Fumaça", "Balneário Rincão", "Cocal do Sul", "Urussanga"]
         let matches = cities.filter { city in
             let name = city.folding(options: [.diacriticInsensitive, .caseInsensitive], locale: Locale(identifier: "pt_BR"))
