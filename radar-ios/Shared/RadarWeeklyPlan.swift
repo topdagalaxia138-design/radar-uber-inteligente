@@ -13,7 +13,10 @@ enum RadarVehicleOwnership: String, Codable, CaseIterable {
 
 struct RadarWeeklyPlan: Codable {
     var rental = 832.22
-    var monthlyPersonalGoal = 1000.0
+    static let minimumReferenceGoal = 600.0
+    static let upperReferenceGoal = 1200.0
+    static let defaultMonthlyGoal = (minimumReferenceGoal + upperReferenceGoal) / 2
+    var monthlyPersonalGoal = RadarWeeklyPlan.defaultMonthlyGoal
     var workDays = 7
     var hoursPerDay = 6.0
     // nil means unknown, not zero. This is a budget, never an observed charge.
