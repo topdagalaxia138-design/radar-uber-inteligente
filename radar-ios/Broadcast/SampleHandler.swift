@@ -429,7 +429,8 @@ final class SampleHandler: RPBroadcastSampleHandler {
             status("Confirme preço por litro e consumo real no Radar antes de recomendar corridas", forOfferAttempt: true)
             return
         }
-        let target = defaults?.double(forKey: "targetNetPerHour") ?? 0
+        let configuredTarget = defaults?.double(forKey: "targetNetPerHour") ?? 0
+        let target = configuredTarget.isFinite && configuredTarget > 0 ? configuredTarget : 40
         let now = Date()
         if strategyCache == nil || now.timeIntervalSince(strategyCacheAt) >= 30 {
             strategyCache = RadarStrategySnapshot.load(now: now, baseHourly: target)
