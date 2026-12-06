@@ -47,6 +47,12 @@ struct ContentView: View {
     private var trips: RadarFinanceObservation? { finance.latest(.weeklyTrips, now: clock) }
     private var tripProgress: RadarTripProgress { RadarTripProgress(finance: finance, payments: payments, now: clock) }
     private var wallet: RadarFinanceObservation? { finance.latest(.walletBalance, now: clock) }
+    private var automaticPayout: RadarFinanceObservation? {
+        guard let observation = finance.latest(.walletRepaysAutomatically, now: clock),
+              observation.value == 1,
+              observation.observedAt > (wallet?.observedAt ?? .distantPast) else { return nil }
+        return observation
+    }
     private var version: String { Bundle.main.infoDictionary?["CFBundleVersion"] as? String ?? "?" }
 
     var body: some View {
@@ -248,7 +254,16 @@ struct ContentView: View {
                     Spacer()
                     Image(systemName: "arrow.up.right")
                 }.foregroundStyle(.white.opacity(0.8))
-                if let wallet {
+                if let payout = automaticPayout {
+                    Text("Repasse automático ativo").font(.subheadline)
+                    Text("Sem dívida indicada").font(.system(size: 30, weight: .bold, design: .rounded))
+                    Text("Saldo exato e aluguel: não exibidos pela Uber.").font(.caption)
+                    if stale(payout) {
+                        Label("DESATUALIZADO • última leitura", systemImage: "clock.badge.exclamationmark")
+                            .font(.caption.bold()).foregroundStyle(Color.yellow)
+                    }
+                    Text(payout.observedAt.formatted(date: .abbreviated, time: .shortened)).font(.caption)
+                } else if let wallet {
                     Text(wallet.value < 0 ? "Falta quitar" : "Saldo exibido")
                         .font(.subheadline).foregroundStyle(.white.opacity(0.85))
                     Text(abs(wallet.value), format: .currency(code: "BRL"))
