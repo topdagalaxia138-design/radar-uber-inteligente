@@ -29,7 +29,7 @@ struct ContentView: View {
     @Environment(\.scenePhase) private var scenePhase
     @AppStorage("fuelPricePerLiter", store: RadarEnvironment.sharedDefaults) private var price = 0.0
     @AppStorage("fuelKilometersPerLiter", store: RadarEnvironment.sharedDefaults) private var consumption = 9.0
-    @AppStorage("targetNetPerHour", store: RadarEnvironment.sharedDefaults) private var target = 0.0
+    @AppStorage("targetNetPerHour", store: RadarEnvironment.sharedDefaults) private var target = 40.0
     @AppStorage("vehicleOwnership", store: RadarEnvironment.sharedDefaults) private var ownership = RadarVehicleOwnership.rented.rawValue
     @AppStorage("weeklyRentalPlan", store: RadarEnvironment.sharedDefaults) private var rental = 832.22
     @AppStorage("monthlyVehicleBudget", store: RadarEnvironment.sharedDefaults) private var vehicleBudget = 0.0
@@ -84,6 +84,7 @@ struct ContentView: View {
             RadarLocationTracker.shared.start()
             if price <= 0 { price = 4.20 }
             if consumption <= 0 { consumption = 9 }
+            if !target.isFinite || target <= 0 { target = 40 }
             while !Task.isCancelled {
                 clock = Date()
                 finance = RadarEnvironment.financeStore?.load() ?? RadarFinanceState()
