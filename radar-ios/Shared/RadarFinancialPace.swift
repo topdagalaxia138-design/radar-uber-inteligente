@@ -37,7 +37,7 @@ extension RadarWeeklyPlan {
         let ownership = defaults?.string(forKey: "vehicleOwnership").flatMap(RadarVehicleOwnership.init(rawValue:)) ?? .rented
         return RadarWeeklyPlan(
             rental: defaults?.object(forKey: "weeklyRentalPlan") as? Double ?? 832.22,
-            monthlyPersonalGoal: defaults?.object(forKey: "monthlyPersonalGoal") as? Double ?? 900,
+            monthlyPersonalGoal: defaults?.object(forKey: "monthlyPersonalGoal") as? Double ?? RadarWeeklyPlan.defaultMonthlyGoal,
             workDays: defaults?.object(forKey: "plannedWorkDays") as? Int ?? 6,
             hoursPerDay: defaults?.object(forKey: "plannedHoursPerDay") as? Double ?? 6,
             passBudget: (defaults?.object(forKey: "plannedWeeklyPassBudget") as? Double).flatMap { $0 >= 0 ? $0 : nil },
