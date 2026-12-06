@@ -36,8 +36,8 @@ struct RadarAdaptiveHistory: Codable {
         let pattern = #"(?i)(?:^|[,;])\s*([\p{L}][\p{L} .’'-]{1,70}?)\s*(?:[-–—,])\s*(AC|AL|AP|AM|BA|CE|DF|ES|GO|MA|MT|MS|MG|PA|PB|PR|PE|PI|RJ|RN|RS|RO|RR|SC|SP|SE|TO)(?=\s*(?:[,;]|$|\d{5}-?\d{3}))"#
         let expression = try! NSRegularExpression(pattern: pattern)
         let source = destination as NSString
-        let matches = expression.matches(in: destination, range: NSRange(location: 0, length: source.length))
-        if matches.count == 1, let match = matches.first {
+        let nationalMatches = expression.matches(in: destination, range: NSRange(location: 0, length: source.length))
+        if nationalMatches.count == 1, let match = nationalMatches.first {
             let name = source.substring(with: match.range(at: 1)).trimmingCharacters(in: .whitespacesAndNewlines)
             let state = source.substring(with: match.range(at: 2)).uppercased()
             let lower = name.lowercased()
