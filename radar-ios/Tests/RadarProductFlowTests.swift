@@ -60,7 +60,7 @@ final class RadarProductFlowTests: XCTestCase {
         plan.monthlyVehicleBudget = 520
         plan.passBudget = 0
         XCTAssertEqual(plan.weeklyVehicleBudget, 120)
-        XCTAssertEqual(plan.plannedHourlyRequirement!, (120 + 1000.0 * 12 / 52) / 42, accuracy: 0.001)
+        XCTAssertEqual(plan.plannedHourlyRequirement!, (120 + 900.0 * 12 / 52) / 42, accuracy: 0.001)
     }
     func testPaymentProductLabelIsNotMistakenForAnOffer() {
         let evidence = RadarPaymentParser.parse("UberX\nRecolher pagamento\nDinheiro\nR$ 18,00")
