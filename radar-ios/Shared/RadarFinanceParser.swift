@@ -1,7 +1,7 @@
 import Foundation
 
 enum RadarFinanceMetric: String, Codable, CaseIterable {
-    case visibleTrips, weeklyEarnings, weeklyTrips, walletBalance, rentalPending, rentalRetained, cashReceived, digitalEarnings, passPrice
+    case visibleTrips, weeklyEarnings, weeklyTrips, walletBalance, walletRepaysAutomatically, rentalPending, rentalRetained, cashReceived, digitalEarnings, passPrice
 
     var label: String {
         switch self {
@@ -9,6 +9,7 @@ enum RadarFinanceMetric: String, Codable, CaseIterable {
         case .weeklyEarnings: return "Ganhos da semana exibidos"
         case .weeklyTrips: return "Viagens da semana exibidas"
         case .walletBalance: return "Saldo da Uber exibido"
+        case .walletRepaysAutomatically: return "Repasse automático ativo (1 = sim, 0 = não)"
         case .rentalPending: return "Aluguel pendente exibido"
         case .rentalRetained: return "Retenção do aluguel exibida"
         case .cashReceived: return "Dinheiro recebido exibido"
@@ -133,6 +134,15 @@ enum RadarFinanceParser {
             if headerAmounts.count == 1 && values[.walletBalance] == nil {
                 values[.walletBalance] = headerAmounts[0]
             }
+        }
+        // Positive payout status is not a numeric wallet balance or proof of rental settlement.
+        // Match the specific Uber Account card, including OCR line wrapping.
+        if isWallet && lines.contains("uber conta") && lines.contains("ver detalhes") {
+            let joined = lines.joined(separator: " ")
+            let positive = joined.contains("voce recebe um repasse automatico apos cada viagem")
+            let negative = joined.contains("os pagamentos ficam pausados") || joined.contains("saldo pendente de") || joined.contains("saldo negativo")
+            if negative { values[.walletRepaysAutomatically] = 0 }
+            else if positive && (values[.walletBalance] ?? 0) >= 0 { values[.walletRepaysAutomatically] = 1 }
         }
         if isRental || isWallet {
             values[.rentalPending] = money(after: ["saldo devedor do aluguel", "aluguel pendente"], in: lines)
