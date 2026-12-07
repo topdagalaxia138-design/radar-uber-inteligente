@@ -307,6 +307,7 @@ final class SampleHandler: RPBroadcastSampleHandler {
             let thermalLevel = ProcessInfo.processInfo.thermalState.rawValue
             let periodicRecovery = readTime - lastFallbackAt >= RadarRuntimePolicy.recoveryInterval(thermalLevel: thermalLevel)
             // Allow retry of an offer or payment whose precise confirmation failed.
+            // A changed frame can contain a new payment even if fast OCR missed its label.
             if !hasOffer && !hasPayment && !hasFinance && fast == lastFastText && !periodicRecovery && readTime - lastFastTextAt < RadarRuntimePolicy.unchangedFrameInterval(thermalLevel: thermalLevel) { return }
             lastFastText = fast
             lastFastTextAt = readTime
@@ -364,10 +365,10 @@ final class SampleHandler: RPBroadcastSampleHandler {
                 let fastFinance = RadarFinanceParser.parse(fast, now: now)
                 let second = RadarFinanceState.confirmedReading(first, fastFinance) != nil ? fastFinance : RadarFinanceParser.parse(try text(in: pixels, level: .accurate), now: now)
                 let message: String
-                if let reading = RadarFinanceState.confirmedReading(first, second),
-                   ProcessInfo.processInfo.systemUptime - started < 7 {
+                // Financial observations remain valid after the offer notification deadline.
+                if let reading = RadarFinanceState.confirmedReading(first, second) {
                     let saved = RadarEnvironment.financeStore?.observe(reading, at: Date()) == true
-                    if saved { lastConfirmedFastText = fast; lastConfirmedReadAt = readTime }
+                    if saved { lastConfirmedFastText = fast; lastConfirmedReadAt = readTime; strategyCache = nil }
                     message = saved ? "Leitura financeira atualizada automaticamente: " + reading.screen
                                     : "Não foi possível salvar a leitura financeira"
                 } else {
@@ -511,6 +512,7 @@ final class SampleHandler: RPBroadcastSampleHandler {
         content.subtitle = notice.subtitle
         content.body = offerLabel + "\n" + notice.body
         content.threadIdentifier = "radar-offers"
+        content.interruptionLevel = .timeSensitive
         content.userInfo = ["radarDecisionID": recordID]
         if let icon = Bundle.main.url(forResource: "RadarNotificationIcon", withExtension: "png") {
             let temporary = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString + ".png")
