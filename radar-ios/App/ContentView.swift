@@ -265,13 +265,13 @@ struct ContentView: View {
                     }
                     Text(payout.observedAt.formatted(date: .abbreviated, time: .shortened)).font(.caption)
                 } else if let wallet {
-                    Text(wallet.value < 0 ? "Falta quitar" : "Saldo exibido")
+                    Text(stale(wallet) ? "Saldo atual não confirmado" : (wallet.value < 0 ? "Saldo negativo da carteira" : "Saldo exibido"))
                         .font(.subheadline).foregroundStyle(.white.opacity(0.85))
-                    Text(abs(wallet.value), format: .currency(code: "BRL"))
+                    Text(wallet.value, format: .currency(code: "BRL"))
                         .font(.system(size: 40, weight: .bold, design: .rounded)).monospacedDigit()
                         .minimumScaleFactor(0.6).lineLimit(1)
                     if stale(wallet) {
-                        Label("DESATUALIZADO • última leitura", systemImage: "clock.badge.exclamationmark")
+                        Label("VALOR HISTÓRICO • não confirma dívida atual", systemImage: "clock.badge.exclamationmark")
                             .font(.caption.bold()).foregroundStyle(Color.yellow)
                     }
                     Text(wallet.observedAt.formatted(date: .abbreviated, time: .shortened))
