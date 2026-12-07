@@ -29,21 +29,29 @@ final class RadarVisionFlowTests: XCTestCase {
         }
         NSGraphicsContext.restoreGraphicsState()
         let pixels = try XCTUnwrap(bitmap.cgImage, "Could not create OCR fixture CGImage")
-        let request = VNRecognizeTextRequest()
-        request.recognitionLevel = .accurate
-        request.recognitionLanguages = ["pt-BR", "en-US"]
-        // Hosted macOS machines may not expose a usable accelerated Vision
-        // device. These tests exercise real OCR, using the CPU on the build Mac.
-        request.usesCPUOnly = true
-        do {
-            try VNImageRequestHandler(cgImage: pixels, orientation: .up, options: [:]).perform([request])
-        } catch {
-            let failure = error as NSError
-            XCTFail("Vision OCR failed on CPU: domain=\(failure.domain), code=\(failure.code), description=\(failure.localizedDescription)")
-            throw error
+        // Try the default compute path before forcing CPU. Both must use real OCR.
+        var failures: [String] = []
+        var recognized: [VNRecognizedTextObservation]?
+        for cpuOnly in [false, true] {
+            let request = VNRecognizeTextRequest()
+            request.recognitionLevel = .accurate
+            request.recognitionLanguages = ["pt-BR", "en-US"]
+            request.usesCPUOnly = cpuOnly
+            do {
+                try VNImageRequestHandler(cgImage: pixels, orientation: .up, options: [:]).perform([request])
+                if let results = request.results, !results.isEmpty {
+                    recognized = results
+                    print("Vision OCR succeeded (CPU only: \(cpuOnly))")
+                    break
+                }
+                failures.append("CPU only=\(cpuOnly): no recognized text")
+            } catch {
+                let failure = error as NSError
+                failures.append("CPU only=\(cpuOnly): \(failure.domain) / \(failure.code): \(failure.localizedDescription)")
+            }
         }
-        XCTAssertFalse(request.results?.isEmpty ?? true, "Vision returned no text for rendered fixture")
-        return RadarScreenText.render((request.results ?? []).compactMap { result in
+        let results = try XCTUnwrap(recognized, "Native Vision failed on both compute paths: " + failures.joined(separator: " | "))
+        return RadarScreenText.render(results.compactMap { result in
             guard let text = result.topCandidates(1).first?.string else { return nil }
             return RadarTextRegion(text: text, x: Double(result.boundingBox.minX), y: Double(result.boundingBox.minY),
                                    width: Double(result.boundingBox.width), height: Double(result.boundingBox.height))
