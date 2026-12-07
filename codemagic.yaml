@@ -6,12 +6,17 @@ workflows:
     instance_type: mac_mini_m2
     max_build_duration: 20
     environment:
-      xcode: latest
+      # Match the Xcode version of the successful native Vision CI run.
+      xcode: 26.6
     scripts:
       - name: Preparar XcodeGen e projeto
         script: |
           set -euo pipefail
           cd "$CM_BUILD_DIR"
+          sw_vers
+          uname -m
+          xcodebuild -version
+          swift --version
           if ! command -v xcodegen >/dev/null 2>&1; then
             brew install xcodegen
           fi
