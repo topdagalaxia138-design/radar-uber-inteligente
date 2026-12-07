@@ -93,6 +93,7 @@ struct ContentView: View {
                 if clock.timeIntervalSince(strategyUpdatedAt) >= 5 {
                     strategySnapshot = RadarStrategySnapshot.load(now: clock, baseHourly: target)
                     strategyUpdatedAt = clock
+                    RadarCoreMLDuration.refreshInHost()
                 }
                 try? await Task.sleep(nanoseconds: 1_000_000_000)
             }
