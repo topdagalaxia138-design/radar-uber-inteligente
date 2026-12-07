@@ -498,7 +498,9 @@ final class SampleHandler: RPBroadcastSampleHandler {
         defaults?.set(now.timeIntervalSince1970, forKey: "lastOfferAt")
         RadarEnvironment.readingStore?.update { $0.beginDecision(record); $0.runtimeEvent("decision", notice.title) }
         status(notice.title, forOfferAttempt: true)
-        if notice.accepted { deliver(notice, recordID: record.id, offerLabel: offerLabel, deadline: deadline) }
+        // Every confirmed traffic-light decision must reach the existing iOS banner path.
+        // Incomplete reads return before this point; acceptance remains a separate flag.
+        deliver(notice, recordID: record.id, offerLabel: offerLabel, deadline: deadline)
     }
 
     private func deliver(_ notice: RadarDecisionNotice, recordID: String, offerLabel: String, deadline: Date) {
