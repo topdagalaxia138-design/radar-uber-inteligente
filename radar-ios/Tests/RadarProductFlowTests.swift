@@ -1,4 +1,7 @@
 import XCTest
+#if canImport(CoreML)
+import CoreML
+#endif
 @testable import RadarCore
 
 final class RadarProductFlowTests: XCTestCase {
@@ -76,4 +79,45 @@ final class RadarProductFlowTests: XCTestCase {
         XCTAssertNil(reading?.values[.weeklyEarnings])
     }
 
+
+    func testDurationLearningRequiresIndependentHoldoutAndConfirmedTrips() {
+        let origin = now.addingTimeInterval(-5 * 86400)
+        var receipts: [RadarReceipt] = []
+        for day in 0..<4 {
+            for index in 0..<5 {
+                let start = origin.addingTimeInterval(Double(day * 86400 + index * 1800))
+                let minutes = Double(8 + index * 4)
+                let end = start.addingTimeInterval((minutes * 1.25 + 2) * 60)
+                var receipt = RadarReceipt(id: "\(day)-\(index)", startedAt: start, updatedAt: end)
+                receipt.acceptedAt = start
+                receipt.completedAt = end
+                receipt.status = .received
+                receipt.offer = RadarTripOfferSnapshot(RadarOffer(fare: 20, pickupMinutes: 2,
+                    tripMinutes: minutes - 2, pickupKilometers: 1, tripKilometers: 4, rawText: ""), at: start)
+                receipts.append(receipt)
+            }
+        }
+        XCTAssertNil(RadarDurationCalibration.fit(receipts: Array(receipts.prefix(15)), now: now))
+        guard let fit = RadarDurationCalibration.fit(receipts: receipts, now: now) else { return XCTFail("No fit") }
+        XCTAssertEqual(fit.slope, 1.25, accuracy: 0.001)
+        XCTAssertEqual(fit.intercept, 2, accuracy: 0.001)
+        XCTAssertEqual(RadarDurationCalibration.adjustedTarget(base: 40, regional: 44, minutes: 10, predicted: 15), 48, accuracy: 0.001)
+        XCTAssertEqual(RadarDurationCalibration.adjustedTarget(base: 40, regional: 44, minutes: 10, predicted: 8), 44, accuracy: 0.001)
+    }
+    #if canImport(CoreML)
+    func testNativeCoreMLDurationPrediction() throws {
+        let fit = RadarDurationCalibration(slope: 1.25, intercept: 2, samples: 20, newest: now)
+        let source = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString + ".mlmodel")
+        defer { try? FileManager.default.removeItem(at: source) }
+        try fit.modelData().write(to: source)
+        let compiled = try MLModel.compileModel(at: source)
+        defer { try? FileManager.default.removeItem(at: compiled) }
+        let config = MLModelConfiguration()
+        config.computeUnits = .cpuOnly
+        let model = try MLModel(contentsOf: compiled, configuration: config)
+        let input = try MLDictionaryFeatureProvider(dictionary: ["minutes": MLFeatureValue(double: 20)])
+        let result = try model.prediction(from: input)
+        XCTAssertEqual(try XCTUnwrap(result.featureValue(for: "actualMinutes")).doubleValue, 27, accuracy: 0.001)
+    }
+    #endif
 }
