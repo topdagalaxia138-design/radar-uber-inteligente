@@ -81,6 +81,20 @@ final class RadarPaymentTests: XCTestCase {
         XCTAssertNil(RadarPaymentParser.parse("Saldo\nUberX\nPagamento recebido\nR$15,00"))
         XCTAssertNil(RadarPaymentParser.parse("UberX\nR$15,00\nAceitar"))
     }
+    func testAppPaymentWithExplicitMethodAndFinalAmount() {
+        var state = RadarPaymentState()
+        state.observe(evidence("Viagem em andamento"), at: now)
+        state.observe(evidence("Viagem concluída\nForma de pagamento: cartão pelo aplicativo\nValor pago: R$ 18,50"), at: now.addingTimeInterval(60))
+        XCTAssertEqual(state.receivedToday(.uberApp, now: now), 18.50)
+        XCTAssertNil(state.receivedToday(.cash, now: now))
+    }
+    func testCashWithExplicitFinalAmountAndConfirmation() {
+        var state = RadarPaymentState()
+        state.observe(evidence("Recolher pagamento\nDinheiro\nR$ 15,00"), at: now)
+        state.observe(evidence("Pagamento recebido\nPagamento recebido: R$ 15,00"), at: now.addingTimeInterval(1))
+        state.observe(evidence("Viagem concluída"), at: now.addingTimeInterval(2))
+        XCTAssertEqual(state.receivedToday(.cash, now: now), 15)
+    }
     func testExpiredFlowAndPreviousDayCannotCount() {
         var state = RadarPaymentState()
         state.observe(evidence("Recolher pagamento\nDinheiro\nR$ 15,00"), at: now)
