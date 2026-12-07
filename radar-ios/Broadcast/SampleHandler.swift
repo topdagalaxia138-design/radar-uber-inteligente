@@ -4,6 +4,7 @@ import UserNotifications
 import CoreVideo
 
 final class SampleHandler: RPBroadcastSampleHandler {
+    private let durationModel = RadarCoreMLDuration()
     private var strategyCache: RadarStrategySnapshot?
     private var strategyCacheAt = Date.distantPast
     private var regionalReceipts: [RadarReceipt] = []
@@ -440,7 +441,16 @@ final class SampleHandler: RPBroadcastSampleHandler {
         }
         let pace = strategyCache?.pace
         let financialTarget = pace?.recommendedHourly ?? history.target(base: target, now: now)
-        let adaptiveTarget = offer.platform != .uber ? financialTarget : RadarRealizedStrategy.regionalTarget(base: financialTarget, destination: offer.destination, receipts: regionalReceipts, fuelPerKm: fuel, now: now)
+        let regionalTarget = offer.platform != .uber ? financialTarget : RadarRealizedStrategy.regionalTarget(base: financialTarget, destination: offer.destination, receipts: regionalReceipts, fuelPerKm: fuel, now: now)
+        var adaptiveTarget = regionalTarget
+        var mlPrediction: Double?
+        if offer.platform == .uber, let minutes = offer.totalMinutes,
+           ProcessInfo.processInfo.thermalState.rawValue < 2,
+           deadline.timeIntervalSinceNow > 2,
+           let prediction = durationModel.predict(minutes: minutes, now: now) {
+            mlPrediction = prediction
+            adaptiveTarget = RadarDurationCalibration.adjustedTarget(base: financialTarget, regional: regionalTarget, minutes: minutes, predicted: prediction)
+        }
         var settings = RadarDecisionSettings(fuelCostPerKilometer: fuel,
             targetNetPerHour: adaptiveTarget, preferredMinimumFare: 25)
         settings.idleMinutes = max(0, defaults?.double(forKey: "confirmedIdleMinutes") ?? 0)
@@ -458,8 +468,11 @@ final class SampleHandler: RPBroadcastSampleHandler {
             let budgetNote = String(format: "Meta financeira por hora após combustível: R$ %.2f.", pace.recommendedHourly)
             strategy = [strategy, budgetNote].compactMap { $0 }.joined(separator: " ")
         }
-        if adaptiveTarget > financialTarget {
-            strategy = [strategy, String(format: "Histórico do destino ajustou a referência para R$ %.2f/h.", adaptiveTarget)].compactMap { $0 }.joined(separator: " ")
+        if let prediction = mlPrediction {
+            strategy = [strategy, String(format: "Core ML: duração prevista %.0f min com histórico real.", prediction)].compactMap { $0 }.joined(separator: " ")
+        }
+        if regionalTarget > financialTarget {
+            strategy = [strategy, String(format: "Histórico do destino ajustou a referência para R$ %.2f/h.", regionalTarget)].compactMap { $0 }.joined(separator: " ")
         }
         guard let notice = RadarDecisionNotice(decision, destination: offer.destination, strategy: strategy) else {
             if case .insufficient(let reason) = decision {
