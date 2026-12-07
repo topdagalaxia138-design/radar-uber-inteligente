@@ -48,7 +48,7 @@ enum RadarPaymentParser {
         guard result.collection || result.collected || result.finished || result.completionConfirmed || result.unpaid || result.newTrip || result.cancelled || result.explicitPaid else { return nil }
         let cash = lines.contains { $0 == "dinheiro" || $0 == "forma de pagamento: dinheiro" || $0 == "pagamento em dinheiro" || ["pix pessoal", "credito na maquininha", "debito na maquininha", "cartao na maquininha"].contains($0) }
         let pix = lines.contains { $0 == "pix" || $0 == "forma de pagamento: pix" || $0 == "pix da uber" || $0 == "pix qr code da uber" || $0 == "pix qr code uber" || $0 == "qr code uber" }
-        let app = lines.contains { $0 == "pagamento pelo app" || $0 == "pagamento no app" || $0 == "pago pelo aplicativo" || $0 == "pagamento feito pelo app" || $0 == "cartao pelo aplicativo" || $0 == "cartao pelo app" || $0 == "cartao pelo aplicativo da uber" || $0 == "cartao pelo aplicativo uber" }
+        let app = lines.contains { ["forma de pagamento: cartao pelo app", "forma de pagamento: cartao pelo aplicativo", "forma de pagamento: pelo app", "pagamento pelo aplicativo", "pago pelo app"].contains($0) || $0 == "pagamento pelo app" || $0 == "pagamento no app" || $0 == "pago pelo aplicativo" || $0 == "pagamento feito pelo app" || $0 == "cartao pelo aplicativo" || $0 == "cartao pelo app" || $0 == "cartao pelo aplicativo da uber" || $0 == "cartao pelo aplicativo uber" }
         result.paymentChoices = [cash, pix, app].filter({ $0 }).count > 1
         // Seeing both choice labels is not evidence of which button was tapped.
         if [cash, pix, app].filter({ $0 }).count == 1 {
@@ -70,7 +70,7 @@ enum RadarPaymentParser {
             return unique.count == 1 ? unique.first : nil
         }
         result.driverEarnings = labeledMoney(["seus ganhos", "voce ganhou", "ganhos da viagem", "valor liquido da viagem"])
-        let finalAmount = labeledMoney(["valor recebido", "total recebido", "valor pago"])
+        let finalAmount = labeledMoney(["valor recebido", "total recebido", "valor pago", "pagamento recebido", "pagamento recolhido"])
         let collectionAmount = labeledMoney(["valor a receber", "total a receber", "valor a recolher"])
         var amounts: [Double] = []
         for (index, line) in lines.enumerated() {
