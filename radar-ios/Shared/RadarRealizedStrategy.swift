@@ -73,3 +73,163 @@ struct RadarRealizedStrategy {
         return (fare - (tripKm + emptyKm) * fuelPerKm) * 60 / targetPerHour - tripMinutes
     }
 }
+
+    
+// Duration calibration learned from real completed trips, not synthetic training data.
+// Fit on older days; require improvement on a separate recent day.
+struct RadarDurationCalibration: Codable, Equatable {
+    let slope: Double
+    let intercept: Double
+    let samples: Int
+    let newest: Date
+
+    static func fit(receipts: [RadarReceipt], now: Date) -> Self? {
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.timeZone = TimeZone(identifier: "America/Sao_Paulo")!
+        var seen = Set<String>()
+        let rows = receipts.compactMap { r -> (Date, Double, Double)? in
+            guard let start = r.acceptedAt, let end = r.completedAt, let offer = r.offer,
+                  r.cancelledAt == nil, r.status == .received, end <= now,
+                  now.timeIntervalSince(end) <= 28 * 86400, end > start,
+                  offer.minutes.isFinite, offer.minutes >= 2, offer.minutes <= 180,
+                  seen.insert(r.id).inserted else { return nil }
+            let actual = end.timeIntervalSince(start) / 60
+            guard actual >= 2, actual <= 240, actual / offer.minutes >= 0.5,
+                  actual / offer.minutes <= 3 else { return nil }
+            return (end, offer.minutes, actual)
+        }.sorted { $0.0 < $1.0 }
+        guard rows.count >= 20, let newest = rows.last?.0 else { return nil }
+        let days = Set(rows.map { calendar.startOfDay(for: $0.0) })
+        guard days.count >= 4 else { return nil }
+        let split = calendar.startOfDay(for: newest)
+        let train = rows.filter { $0.0 < split }, holdout = rows.filter { $0.0 >= split }
+        guard train.count >= 15, holdout.count >= 5 else { return nil }
+        let n = Double(train.count)
+        let x = train.reduce(0.0) { $0 + $1.1 } / n
+        let y = train.reduce(0.0) { $0 + $1.2 } / n
+        let variance = train.reduce(0.0) { $0 + pow($1.1 - x, 2) }
+        guard variance > 1 else { return nil }
+        let covariance = train.reduce(0.0) { $0 + ($1.1 - x) * ($1.2 - y) }
+        let slope = min(2, max(0.5, covariance / variance))
+        let intercept = min(15, max(-10, y - slope * x))
+        let baseline = holdout.reduce(0.0) { $0 + abs($1.1 - $1.2) }
+        let error = holdout.reduce(0.0) { $0 + abs(intercept + slope * $1.1 - $1.2) }
+        guard baseline > 0, error < baseline * 0.95 else { return nil }
+        return .init(slope: slope, intercept: intercept, samples: rows.count, newest: newest)
+    }
+
+    // Do not relax the driver's financial floor or double-count the regional correction.
+    static func adjustedTarget(base: Double, regional: Double, minutes: Double, predicted: Double) -> Double {
+        guard base.isFinite, regional.isFinite, minutes.isFinite, minutes > 0,
+              predicted.isFinite, predicted > 0 else { return regional }
+        return max(regional, base * min(1.20, max(1, predicted / minutes)))
+    }
+
+    // Minimal Core ML GLM model encoded according to Apple's public protobuf format.
+    func modelData() -> Data {
+        func v(_ value: UInt64) -> Data {
+            var n = value, bytes = Data()
+            while n >= 128 { bytes.append(UInt8(n & 127) | 128); n >>= 7 }
+            bytes.append(UInt8(n)); return bytes
+        }
+        func field(_ number: UInt64, _ bytes: Data) -> Data {
+            v(number * 8 + 2) + v(UInt64(bytes.count)) + bytes
+        }
+        func scalar(_ number: UInt64, _ value: UInt64) -> Data { v(number * 8) + v(value) }
+        func double(_ value: Double) -> Data {
+            var bits = value.bitPattern.littleEndian
+            return withUnsafeBytes(of: &bits) { Data($0) }
+        }
+        func feature(_ name: String) -> Data {
+            field(1, Data(name.utf8)) + field(3, field(2, Data()))
+        }
+        let description = field(1, feature("minutes")) + field(10, feature("actualMinutes"))
+            + field(11, Data("actualMinutes".utf8))
+        let glm = field(1, field(1, double(slope))) + field(2, double(intercept))
+        return scalar(1, 1) + field(2, description) + field(300, glm)
+    }
+}
+
+#if canImport(CoreML)
+import CoreML
+
+// Training/compilation occurs in the host app, never in the ReplayKit frame loop.
+// The extension loads the immutable compiled model and performs only inference.
+final class RadarCoreMLDuration {
+    private var model: MLModel?
+    private var loadedKey: String?
+    private var checkedAt = Date.distantPast
+    private static let queue = DispatchQueue(label: "radar.coreml.training", qos: .utility)
+    private static var lastTraining = Date.distantPast
+    private static let metadataName = "duration-calibration.json"
+
+    static func refreshInHost() {
+        queue.async {
+            let now = Date()
+            guard now.timeIntervalSince(lastTraining) >= 300 else { return }
+            lastTraining = now
+            guard let root = RadarEnvironment.sharedContainerURL else { return }
+            let receipts = RadarEnvironment.paymentStore?.load().receipts ?? []
+            let metadata = root.appendingPathComponent(metadataName)
+            guard let fit = RadarDurationCalibration.fit(receipts: receipts, now: now) else {
+                try? FileManager.default.removeItem(at: metadata)
+                return
+            }
+            let key = modelKey(fit)
+            let destination = root.appendingPathComponent(key + ".mlmodelc")
+            if let data = try? Data(contentsOf: metadata),
+               let saved = try? JSONDecoder().decode(RadarDurationCalibration.self, from: data),
+               saved == fit, FileManager.default.fileExists(atPath: destination.path) { return }
+            do {
+                let source = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString + ".mlmodel")
+                defer { try? FileManager.default.removeItem(at: source) }
+                try fit.modelData().write(to: source, options: .atomic)
+                let compiled = try MLModel.compileModel(at: source)
+                defer { try? FileManager.default.removeItem(at: compiled) }
+                if !FileManager.default.fileExists(atPath: destination.path) {
+                    try FileManager.default.copyItem(at: compiled, to: destination)
+                }
+                // Publish metadata only after Core ML has accepted the compiled model.
+                let config = MLModelConfiguration()
+                config.computeUnits = .cpuOnly
+                _ = try MLModel(contentsOf: destination, configuration: config)
+                try JSONEncoder().encode(fit).write(to: metadata, options: .atomic)
+            } catch {
+                // Keep financial rules as fallback; never fabricate a prediction.
+                try? FileManager.default.removeItem(at: metadata)
+            }
+        }
+    }
+
+    private static func modelKey(_ fit: RadarDurationCalibration) -> String {
+        "duration-v1-" + String(fit.newest.timeIntervalSince1970.bitPattern, radix: 16)
+            + "-" + String(fit.slope.bitPattern, radix: 16)
+            + "-" + String(fit.intercept.bitPattern, radix: 16)
+    }
+
+    func predict(minutes: Double, now: Date) -> Double? {
+        guard minutes.isFinite, minutes >= 2, minutes <= 180 else { return nil }
+        if now.timeIntervalSince(checkedAt) >= 60 {
+            checkedAt = now
+            let root = RadarEnvironment.sharedContainerURL
+            if let root, let data = try? Data(contentsOf: root.appendingPathComponent(Self.metadataName)),
+               let fit = try? JSONDecoder().decode(RadarDurationCalibration.self, from: data),
+               now.timeIntervalSince(fit.newest) >= 0, now.timeIntervalSince(fit.newest) <= 7 * 86400 {
+                let key = Self.modelKey(fit)
+                if loadedKey != key || model == nil {
+                    let config = MLModelConfiguration()
+                    config.computeUnits = .cpuOnly
+                    model = try? MLModel(contentsOf: root.appendingPathComponent(key + ".mlmodelc"), configuration: config)
+                    loadedKey = model == nil ? nil : key
+                }
+            } else { model = nil; loadedKey = nil }
+        }
+        guard let model,
+              let input = try? MLDictionaryFeatureProvider(dictionary: ["minutes": MLFeatureValue(double: minutes)]),
+              let output = try? model.prediction(from: input),
+              let result = output.featureValue(for: "actualMinutes")?.doubleValue,
+              result.isFinite, result > 0 else { return nil }
+        return result
+    }
+}
+#endif
