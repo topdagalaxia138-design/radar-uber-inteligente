@@ -137,9 +137,13 @@ enum RadarFinanceParser {
         }
         // Positive payout status is not a numeric wallet balance or proof of rental settlement.
         // Match the specific Uber Account card, including OCR line wrapping.
-        if isWallet && lines.contains("uber conta") && lines.contains("ver detalhes") {
+        if isWallet && lines.contains("uber conta") && (lines.contains("ver detalhes") || lines.contains("abrir o app")) {
             let joined = lines.joined(separator: " ")
+            let automaticAccountCard = lines.contains("abrir o app")
+                && joined.contains("seus ganhos sao enviados automaticamente")
+                && joined.contains("uber conta apos cada viagem")
             let positive = joined.contains("voce recebe um repasse automatico apos cada viagem")
+                || automaticAccountCard
             let negative = joined.contains("os pagamentos ficam pausados") || joined.contains("saldo pendente de") || joined.contains("saldo negativo")
             if negative { values[.walletRepaysAutomatically] = 0 }
             else if positive && (values[.walletBalance] ?? 0) >= 0 { values[.walletRepaysAutomatically] = 1 }
