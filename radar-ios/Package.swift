@@ -2,6 +2,7 @@
 import PackageDescription
 let package = Package(
     name: "RadarCore",
+    platforms: [.macOS(.v13), .iOS(.v17)],
     products: [.library(name: "RadarCore", targets: ["RadarCore"])],
     targets: [
         .target(name: "RadarCore", path: "Shared"),
