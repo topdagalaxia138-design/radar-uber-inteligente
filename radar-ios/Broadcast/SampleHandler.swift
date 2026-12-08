@@ -385,6 +385,13 @@ final class SampleHandler: RPBroadcastSampleHandler {
                 accurateFull: { initial },
                 accurateCard: {
                     guard !RadarRuntimePolicy.shouldStopForHeat(thermalLevel: ProcessInfo.processInfo.thermalState.rawValue) else { return "" }
+                    // Use the independent fast pass if every parsed measurement agrees.
+                    // Otherwise retain the existing precise card confirmation.
+                    if case .complete(let candidate) = RadarOfferParser.parse(initial),
+                       case .complete(let quick) = RadarOfferParser.parse(fast),
+                       candidate.hasSameMeasurements(as: quick) {
+                        return fast
+                    }
                     return try text(in: pixels, level: .accurate,
                         region: otherPlatform ? CGRect(x: 0, y: 0, width: 1, height: 1) : CGRect(x: 0, y: 0, width: 1, height: 0.75))
                 })
@@ -401,21 +408,21 @@ final class SampleHandler: RPBroadcastSampleHandler {
                 status(outcome.reason)
                 return
             }
-            // Financial tracking must not depend on the notification deadline.
-            // Store only the confirmed offer; acceptance and payment still require evidence.
+            // Submit the time-critical decision before writing the financial ledger.
+            // Both branches use the same confirmed offer; a late offer is still tracked.
+            let elapsed = ProcessInfo.processInfo.systemUptime - started
+            if elapsed < 7.0 {
+                evaluate(offer, deadline: now.addingTimeInterval(7))
+            } else {
+                status("Leitura ultrapassou a janela de 7 segundos; aviso descartado", forOfferAttempt: true)
+                RadarEnvironment.readingStore?.update { $0.runtimeEvent("late_read", "Aviso não enviado: janela de 7 segundos esgotada") }
+            }
             let storedOffer = offer.platform == .uber
                 ? RadarEnvironment.paymentStore?.observeOffer(offer, at: now)
                 : RadarEnvironment.externalPaymentStore(offer.platform)?.observeOffer(offer, at: now)
             if storedOffer != true {
                 RadarEnvironment.readingStore?.update { $0.runtimeEvent("offer_store_failed", "Oferta confirmada, mas registro indisponível") }
             }
-            let elapsed = ProcessInfo.processInfo.systemUptime - started
-            guard elapsed < 7.0 else {
-                status("Leitura ultrapassou a janela de 7 segundos; aviso descartado", forOfferAttempt: true)
-                RadarEnvironment.readingStore?.update { $0.runtimeEvent("late_read", "Aviso não enviado: janela de 7 segundos esgotada") }
-                return
-            }
-            evaluate(offer, deadline: now.addingTimeInterval(7))
             lastConfirmedFastText = fast; lastConfirmedReadAt = readTime
         } catch {
             status("Falha do OCR; tentando novamente no próximo quadro")
