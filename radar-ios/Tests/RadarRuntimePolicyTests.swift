@@ -2,6 +2,27 @@ import XCTest
 @testable import RadarCore
 
 final class RadarRuntimePolicyTests: XCTestCase {
+    func testProfessionalGateRejectsUnidentifiedAndPersonalContent() {
+        XCTAssertNil(RadarRuntimePolicy.professionalSource("WhatsApp\nUberX\nAceitar\nR$ 20,00"))
+        XCTAssertNil(RadarRuntimePolicy.professionalSource("Carteira\nSaldo\nR$ 100,00"))
+        XCTAssertNil(RadarRuntimePolicy.professionalSource("inDrive\nAceitar\nR$ 20,00"))
+        XCTAssertNil(RadarRuntimePolicy.professionalSource("UberX\n99Pop\nAceitar"))
+        XCTAssertNil(RadarRuntimePolicy.professionalSource("UberX"))
+        XCTAssertEqual(RadarRuntimePolicy.professionalSource("UberX\nAceitar\nR$ 20,00"), .uber)
+        XCTAssertEqual(RadarRuntimePolicy.professionalSource("99Pop\nAceitar\nR$ 20,00"), .ninetyNine)
+        XCTAssertEqual(RadarRuntimePolicy.professionalSource("Uber\nRecolher pagamento\nDinheiro\nR$ 20,00"), .uber)
+        XCTAssertEqual(RadarRuntimePolicy.professionalSource("Uber\nCarteira\nSaldo\nR$ 20,00"), .uber)
+    }
+
+    func testStandbySamplingRemainsResponsiveAndRespectsThermalProtection() {
+        for level in 0...2 {
+            XCTAssertGreaterThan(RadarRuntimePolicy.standbyInterval(thermalLevel: level),
+                                 RadarRuntimePolicy.frameInterval(thermalLevel: level))
+            XCTAssertLessThanOrEqual(RadarRuntimePolicy.standbyInterval(thermalLevel: level), 2)
+        }
+        XCTAssertEqual(RadarRuntimePolicy.standbyInterval(thermalLevel: 3), .infinity)
+    }
+
     func testThermalStatusRequiresRecentFrames() {
         let now = Date()
         var snapshot = RadarReadingSnapshot()
