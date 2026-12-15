@@ -10,6 +10,7 @@ final class SampleHandler: RPBroadcastSampleHandler {
     private var regionalReceipts: [RadarReceipt] = []
     private var gate = RadarOfferGate()
     private var history = RadarAdaptiveHistory()
+    private var professionalStandby = true
     private var lastFastText: String?
     private var lastFastTextAt = -Double.infinity
     private var lastFrameAt = -Double.infinity
@@ -63,6 +64,7 @@ final class SampleHandler: RPBroadcastSampleHandler {
         regionalReceipts = []
         strategyCacheAt = .distantPast
         gate = RadarOfferGate()
+        professionalStandby = true
         lastFastText = nil
         lastFastTextAt = -Double.infinity
         lastFrameAt = -Double.infinity
@@ -110,6 +112,7 @@ final class SampleHandler: RPBroadcastSampleHandler {
         RadarEnvironment.sharedDefaults?.set(true, forKey: "broadcastActive")
         lastWatchdogAt = -Double.infinity
         lastFingerprint = nil
+        professionalStandby = true
         lastFastText = nil
         lastConfirmedFastText = nil
         lastFrameAt = -Double.infinity
@@ -187,7 +190,9 @@ final class SampleHandler: RPBroadcastSampleHandler {
                 $0.runtime?.thermal = thermalLabel
             }
         }
-        guard now - lastFrameAt >= RadarRuntimePolicy.frameInterval(thermalLevel: level),
+        let interval = professionalStandby ? RadarRuntimePolicy.standbyInterval(thermalLevel: level)
+            : RadarRuntimePolicy.frameInterval(thermalLevel: level)
+        guard now - lastFrameAt >= interval,
               let pixels = CMSampleBufferGetImageBuffer(sampleBuffer) else { return }
         lastFrameAt = now
         let fingerprint = frameFingerprint(pixels)
@@ -308,6 +313,27 @@ final class SampleHandler: RPBroadcastSampleHandler {
             // Changed frames can contain small details missed by the fast OCR pass.
             // Payment/trip screens can contain a product and a price too.
             // An offer candidate must not crop away lifecycle evidence.
+            // No accurate OCR, decision, ledger or raw-text cache for unknown screens.
+            guard let source = RadarRuntimePolicy.professionalSource(fast) else {
+                if !professionalStandby {
+                    RadarEnvironment.readingStore?.update {
+                        $0.readStatus = "Espera econômica: tela profissional não confirmada"
+                        $0.runtimeEvent("source_blocked", "Tela desconhecida descartada antes da leitura precisa")
+                    }
+                }
+                professionalStandby = true
+                lastFastText = nil
+                lastConfirmedFastText = nil
+                lastConfirmedPayment = nil
+                lastConfirmedPaymentPlatform = nil
+                return
+            }
+            if professionalStandby {
+                RadarEnvironment.readingStore?.update {
+                    $0.runtimeEvent("source_resumed", "Conteúdo profissional compatível: " + source.rawValue)
+                }
+            }
+            professionalStandby = false
             let sources = RadarPlatform.candidates(fast)
             let external = sources.contains { $0 != .uber }
             let fastPayment = RadarPaymentParser.parse(fast)
@@ -339,6 +365,11 @@ final class SampleHandler: RPBroadcastSampleHandler {
                                  : CGRect(x: 0, y: 0, width: 1, height: 1))
             guard !RadarRuntimePolicy.shouldStopForHeat(thermalLevel: ProcessInfo.processInfo.thermalState.rawValue) else { return }
             let initialSources = RadarPlatform.candidates(initial)
+            // The cropped accurate read may omit the brand; never accept a conflicting brand.
+            guard initialSources.isEmpty ? source == .uber : initialSources == [source] else {
+                status("Origem conflitante; leitura descartada")
+                return
+            }
             let otherPlatform = external || initialSources.contains { $0 != .uber }
             if otherPlatform && (initialSources.count != 1 || (!sources.isEmpty && initialSources != sources)) {
                 status("Plataforma não confirmada; nenhum dado financeiro importado")
@@ -419,7 +450,7 @@ final class SampleHandler: RPBroadcastSampleHandler {
                     $0.runtimeEvent(outcome.offer == nil ? "read_incomplete" : "offer_confirmed", outcome.reason)
                 }
             }
-            guard let offer = outcome.offer else {
+            guard let offer = outcome.offer, offer.platform == source else {
                 status(outcome.reason)
                 return
             }
