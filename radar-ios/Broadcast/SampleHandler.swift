@@ -18,6 +18,10 @@ final class SampleHandler: RPBroadcastSampleHandler {
     private var lastFallbackAt = -Double.infinity
     private var lastConfirmedFastText: String?
     private var lastConfirmedReadAt = -Double.infinity
+    private var lastConfirmedPayment: RadarPaymentEvidence?
+    private var lastConfirmedPaymentPlatform: RadarPlatform?
+    private var lastStoredOfferKey: String?
+    private var lastStoredOfferAt = Date.distantPast
     private var heartbeatAt = -Double.infinity
     private var journeyHeartbeatAt = -Double.infinity
     private var skippedFrames = 0
@@ -67,6 +71,10 @@ final class SampleHandler: RPBroadcastSampleHandler {
         lastFallbackAt = -Double.infinity
         lastConfirmedFastText = nil
         lastConfirmedReadAt = -Double.infinity
+        lastConfirmedPayment = nil
+        lastConfirmedPaymentPlatform = nil
+        lastStoredOfferKey = nil
+        lastStoredOfferAt = .distantPast
         heartbeatAt = -Double.infinity
         skippedFrames = 0; fastReads = 0; accurateReads = 0
         lastThermalLevel = nil
@@ -245,6 +253,7 @@ final class SampleHandler: RPBroadcastSampleHandler {
 
     private func text(in pixels: CVPixelBuffer, level: VNRequestTextRecognitionLevel, region: CGRect = CGRect(x: 0, y: 0, width: 1, height: 1)) throws -> String {
         if level == .fast { fastReads += 1 } else { accurateReads += 1 }
+        return try autoreleasepool {
         let request = VNRecognizeTextRequest()
         request.recognitionLevel = level
         request.regionOfInterest = region
@@ -258,6 +267,7 @@ final class SampleHandler: RPBroadcastSampleHandler {
             return RadarTextRegion(text: text, x: Double(box.minX), y: Double(box.minY),
                 width: Double(box.width), height: Double(box.height))
         })
+        }
     }
 
     private func status(_ message: String, forOfferAttempt: Bool = false) {
@@ -304,7 +314,12 @@ final class SampleHandler: RPBroadcastSampleHandler {
             let hasPayment = fastPayment != nil
             let hasOffer = RadarOfferParser.mightContainOffer(fast)
             let hasFinance = RadarFinanceParser.mightContainFinancialScreen(fast)
-            if !hasPayment && fast == lastConfirmedFastText && readTime - lastConfirmedReadAt < 1.0 { return }
+            // A confirmed, unchanged lifecycle screen does not need another expensive OCR pass.
+            // Different evidence must always reach the ledger, even inside this interval.
+            if let fastPayment, fastPayment == lastConfirmedPayment,
+               sources.count <= 1, (sources.first ?? .uber) == lastConfirmedPaymentPlatform,
+               fast == lastConfirmedFastText, readTime - lastConfirmedReadAt < 4 { return }
+            if !hasPayment && !hasOffer && fast == lastConfirmedFastText && readTime - lastConfirmedReadAt < 4 { return }
             let thermalLevel = ProcessInfo.processInfo.thermalState.rawValue
             let periodicRecovery = readTime - lastFallbackAt >= RadarRuntimePolicy.recoveryInterval(thermalLevel: thermalLevel)
             // Allow retry of an offer or payment whose precise confirmation failed.
@@ -336,7 +351,7 @@ final class SampleHandler: RPBroadcastSampleHandler {
                 if RadarPlatform.identify(second) == platform,
                    RadarPaymentParser.parse(second) == evidence {
                     let saved = RadarEnvironment.externalPaymentStore(platform)?.observe(evidence, at: now) == true
-                    if saved { lastConfirmedFastText = fast; lastConfirmedReadAt = readTime; strategyCache = nil }
+                    if saved { lastConfirmedFastText = fast; lastConfirmedReadAt = readTime; lastConfirmedPayment = evidence; lastConfirmedPaymentPlatform = platform; strategyCache = nil; lastStoredOfferKey = nil }
                     status(saved ? platform.rawValue + ": etapa de pagamento registrada separadamente" : "Registro externo indisponível")
                 }
                 return
@@ -346,7 +361,7 @@ final class SampleHandler: RPBroadcastSampleHandler {
                 let verifiedPayment = firstPayment == fastPayment ? firstPayment : RadarPaymentParser.parse(try text(in: pixels, level: .accurate))
                 if firstPayment == verifiedPayment {
                     let saved = RadarEnvironment.paymentStore?.observe(firstPayment, at: now) == true
-                    if saved { lastConfirmedFastText = fast; lastConfirmedReadAt = readTime; strategyCache = nil }
+                    if saved { lastConfirmedFastText = fast; lastConfirmedReadAt = readTime; lastConfirmedPayment = firstPayment; lastConfirmedPaymentPlatform = .uber; strategyCache = nil; lastStoredOfferKey = nil }
                     let paymentStatus = saved ? RadarEnvironment.paymentStore?.load().message
                                               : "Não foi possível salvar a etapa de pagamento"
                     RadarEnvironment.readingStore?.update {
@@ -417,12 +432,19 @@ final class SampleHandler: RPBroadcastSampleHandler {
                 status("Leitura ultrapassou a janela de 7 segundos; aviso descartado", forOfferAttempt: true)
                 RadarEnvironment.readingStore?.update { $0.runtimeEvent("late_read", "Aviso não enviado: janela de 7 segundos esgotada") }
             }
-            let storedOffer = offer.platform == .uber
-                ? RadarEnvironment.paymentStore?.observeOffer(offer, at: now)
-                : RadarEnvironment.externalPaymentStore(offer.platform)?.observeOffer(offer, at: now)
-            if storedOffer != true {
-                RadarEnvironment.readingStore?.update { $0.runtimeEvent("offer_store_failed", "Oferta confirmada, mas registro indisponível") }
+            // Never rewrite the full receipts ledger on every frame of the same card.
+            // Refresh periodically so the candidate remains valid until acceptance.
+            if lastStoredOfferKey != offer.identityKey || now.timeIntervalSince(lastStoredOfferAt) >= 30 {
+                let storedOffer = offer.platform == .uber
+                    ? RadarEnvironment.paymentStore?.observeOffer(offer, at: now)
+                    : RadarEnvironment.externalPaymentStore(offer.platform)?.observeOffer(offer, at: now)
+                if storedOffer == true {
+                    lastStoredOfferKey = offer.identityKey; lastStoredOfferAt = now
+                } else {
+                    RadarEnvironment.readingStore?.update { $0.runtimeEvent("offer_store_failed", "Oferta confirmada, mas registro indisponível") }
+                }
             }
+            lastConfirmedPayment = nil; lastConfirmedPaymentPlatform = nil
             lastConfirmedFastText = fast; lastConfirmedReadAt = readTime
         } catch {
             status("Falha do OCR; tentando novamente no próximo quadro")
@@ -548,12 +570,17 @@ final class SampleHandler: RPBroadcastSampleHandler {
         let request = UNNotificationRequest(identifier: "radar-offer-" + recordID, content: content, trigger: nil)
         let center = UNUserNotificationCenter.current()
         center.getNotificationSettings { settings in
-            guard settings.authorizationStatus == .authorized, settings.alertSetting == .enabled else {
+            // Let iOS adjudicate presentation, as in the working capture-ended notice.
+            // A disabled alert setting is diagnostic, not a reason to suppress the request.
+            guard settings.authorizationStatus != .denied, settings.authorizationStatus != .notDetermined else {
                 RadarEnvironment.readingStore?.update {
                     $0.markNotice(recordID: recordID, error: "Avisos bloqueados ou silenciosos nos ajustes do iPhone", at: Date())
                     $0.runtimeEvent("permission_blocked", "Autorização ou alertas não permitem banner")
                 }
                 return
+            }
+            if settings.alertSetting != .enabled {
+                RadarEnvironment.readingStore?.update { $0.runtimeEvent("alert_setting", "iOS informa alertas não habilitados; apresentação depende dos ajustes") }
             }
             guard Date() < deadline,
                   RadarEnvironment.readingStore?.load()?.phase == "running" else {
