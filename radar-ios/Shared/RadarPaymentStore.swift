@@ -303,18 +303,29 @@ final class RadarPaymentStore {
     }
     @discardableResult func observeOffer(_ offer: RadarOffer, at date: Date) -> Bool {
         lock.lock(); defer { lock.unlock() }
-        var state = read(); state.observeOffer(offer, at: date)
+        guard var state = writableState() else { return false }; state.observeOffer(offer, at: date)
         do { try JSONEncoder().encode(state).write(to: url, options: .atomic); return true }
         catch { return false }
     }
     @discardableResult func observe(_ evidence: RadarPaymentEvidence, at date: Date) -> Bool {
         lock.lock(); defer { lock.unlock() }
-        var state = read()
+        guard var state = writableState() else { return false }
         state.observe(evidence, at: date)
         do {
             try JSONEncoder().encode(state).write(to: url, options: .atomic)
             return true
         } catch { return false }
+    }
+    // Never replace existing data with an empty ledger after a decode or I/O error.
+    private func writableState() -> RadarPaymentState? {
+        do {
+            return try JSONDecoder().decode(RadarPaymentState.self, from: Data(contentsOf: url))
+        } catch let error as NSError {
+            if error.domain == NSCocoaErrorDomain && error.code == NSFileReadNoSuchFileError {
+                return RadarPaymentState()
+            }
+            return nil
+        }
     }
     private func read() -> RadarPaymentState {
         guard let data = try? Data(contentsOf: url),
