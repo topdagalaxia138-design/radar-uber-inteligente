@@ -25,6 +25,32 @@ enum RadarRuntimePolicy {
                                   secondsSinceFallback: Double, thermalLevel: Int = 0) -> Bool {
         offer || payment || finance || (thermalLevel < 2 && secondsSinceFallback >= recoveryInterval(thermalLevel: thermalLevel))
     }
+    // This is a content heuristic, NOT a foreground-app identity supplied by iOS.
+    // Unknown or conflicting content fails closed before the expensive OCR pass.
+    static func professionalSource(_ text: String) -> RadarPlatform? {
+        let lines = text.components(separatedBy: .newlines).map {
+            $0.trimmingCharacters(in: .whitespacesAndNewlines)
+                .folding(options: [.diacriticInsensitive, .caseInsensitive], locale: Locale(identifier: "pt_BR"))
+        }
+        let excluded = ["whatsapp", "instagram", "telegram", "mensagens", "conversas",
+                        "digite uma mensagem", "chamada de voz", "radar inteligente", "radar uber",
+                        "minha semana", "safari", "chrome"]
+        guard !lines.contains(where: { excluded.contains($0) }) else { return nil }
+        guard let source = RadarPlatform.identify(text), source == .uber || source == .ninetyNine else { return nil }
+        let offer = RadarOfferParser.mightContainOffer(text)
+        let payment = RadarPaymentParser.parse(text) != nil
+        let finance = source == .uber && RadarFinanceParser.mightContainFinancialScreen(text)
+        return offer || payment || finance ? source : nil
+    }
+    // Keep probing while in standby; don't stop the transmission or wait for a manual restart.
+    static func standbyInterval(thermalLevel: Int) -> Double {
+        switch thermalLevel {
+        case 1: return 1.5
+        case 2: return 2.0
+        case 3: return .infinity
+        default: return 1.0
+        }
+    }
     static func canRetryFailedNotice(age: Double, secondsSinceFailure: Double, alreadyRetried: Bool) -> Bool {
         !alreadyRetried && age >= 0 && age < 6 && secondsSinceFailure >= 1
     }
