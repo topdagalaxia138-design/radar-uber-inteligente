@@ -284,4 +284,25 @@ final class RadarEndToEndTests: XCTestCase {
         }
     }
 
+
+    func testActiveJourneyRollsAtOperationalWeekWithoutInterruptingBroadcast() {
+        let formatter = ISO8601DateFormatter()
+        let boundary = formatter.date(from: "2026-12-28T07:00:00Z")!
+        var state = RadarJourneyState()
+        state.start(at: boundary.addingTimeInterval(-30))
+        state.heartbeat(at: boundary.addingTimeInterval(-10))
+        state.rolloverIfNeeded(at: boundary.addingTimeInterval(10))
+
+        XCTAssertEqual(state.journeys.count, 2)
+        let previous = state.journeys[0]
+        let current = state.journeys[1]
+        XCTAssertEqual(previous.endedAt, boundary)
+        XCTAssertFalse(previous.interrupted)
+        XCTAssertEqual(previous.trackedSeconds, 30, accuracy: 0.001)
+        XCTAssertEqual(current.startedAt, boundary)
+        XCTAssertEqual(current.trackedSeconds, 10, accuracy: 0.001)
+        XCTAssertFalse(current.interrupted)
+        XCTAssertEqual(state.currentID, current.id)
+    }
+
 }
