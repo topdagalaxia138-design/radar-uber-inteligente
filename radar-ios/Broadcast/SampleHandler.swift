@@ -529,9 +529,10 @@ final class SampleHandler: RPBroadcastSampleHandler {
            let tripKm = offer.tripKilometers,
            let allowance = RadarRealizedStrategy.affordableEmptyMinutes(fare: offer.fare, tripMinutes: minutes,
                 tripKm: km, emptyKm: tripKm, fuelPerKm: fuel, targetPerHour: adaptiveTarget) {
-            strategy = allowance < 0
+            let allowanceNote = allowance < 0
                 ? "Retorno vazio de mesma distância compromete a meta."
                 : String(format: "Retorno vazio de mesma distância: até %.0f min para manter a meta.", allowance)
+            strategy = [strategy, allowanceNote].compactMap { $0 }.joined(separator: " ")
         }
         if let pace {
             let budgetNote = String(format: "Meta financeira por hora após combustível: R$ %.2f.", pace.recommendedHourly)
