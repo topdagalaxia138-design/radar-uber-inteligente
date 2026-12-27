@@ -153,11 +153,9 @@ enum RadarOfferParser {
 struct RadarDecisionSettings {
     let fuelCostPerKilometer: Double
     let targetNetPerHour: Double
-    let preferredMinimumFare: Double
     var repositionKilometers: Double = 0
     var repositionMinutes: Double = 0
     var idleMinutes: Double = 0
-    var exceptionalMultiplier: Double = 1.5
 }
 
 enum RadarDecision {
@@ -180,9 +178,7 @@ enum RadarDecisionEngine {
               settings.fuelCostPerKilometer.isFinite, settings.targetNetPerHour.isFinite,
               settings.repositionKilometers.isFinite, settings.repositionKilometers >= 0,
               settings.repositionMinutes.isFinite, settings.repositionMinutes >= 0,
-              settings.idleMinutes.isFinite, settings.idleMinutes >= 0,
-              settings.preferredMinimumFare.isFinite, settings.preferredMinimumFare > 0,
-              settings.exceptionalMultiplier.isFinite, settings.exceptionalMultiplier >= 1 else {
+              settings.idleMinutes.isFinite, settings.idleMinutes >= 0 else {
             return .insufficient(reason: "Parâmetros inválidos.")
         }
         let fuel = (kilometers + settings.repositionKilometers) * settings.fuelCostPerKilometer
@@ -193,29 +189,23 @@ enum RadarDecisionEngine {
             return .reject(reason: "O combustível estimado consome o valor da corrida.", estimatedNet: net, netPerHour: netPerHour)
         }
 
-        // Low fares are accepted only when their fuel-adjusted hourly return
-        // is exceptional; a nearby pickup alone must not make a weak fare pass.
-        let belowPreferredFare = offer.fare < settings.preferredMinimumFare
-        let threshold = settings.targetNetPerHour * (belowPreferredFare ? settings.exceptionalMultiplier : 1)
-        if netPerHour >= threshold {
-            let special = offer.fare >= max(50, settings.preferredMinimumFare * 2)
-            let note = belowPreferredFare
-                ? String(format: "Valor abaixo de R$ %.0f; retorno após combustível supera %.1fx a meta.", settings.preferredMinimumFare, settings.exceptionalMultiplier)
-                : special ? (settings.idleMinutes >= 10 ? "Oportunidade de valor elevado após ociosidade; rentabilidade acima da meta." : "Oportunidade de valor elevado; rentabilidade acima da meta.")
-                : "Valor por hora após combustível acima da meta."
+        // No fixed fare floor: every offer uses the same net hourly target.
+        // Total time includes pickup + trip, plus confirmed reposition/idle time.
+        let target = settings.targetNetPerHour
+        if netPerHour >= target {
+            let note = settings.idleMinutes >= 10
+                ? "Rentabilidade líquida por hora atinge a meta, considerando a espera estimada no destino."
+                : "Rentabilidade líquida por hora após combustível atinge a meta."
             return .accept(reason: note, estimatedNet: net, netPerHour: netPerHour)
         }
 
-        if netPerHour >= threshold * 0.9 {
-            let reason = belowPreferredFare
-                ? String(format: "Valor abaixo de R$ %.0f; retorno está até 10%% abaixo do critério excepcional de %.1fx.", settings.preferredMinimumFare, settings.exceptionalMultiplier)
-                : "Até 10% abaixo da meta após combustível; avalie o destino. Não prevê outra corrida."
-            return .caution(reason: reason, estimatedNet: net, netPerHour: netPerHour)
+        if netPerHour >= target * 0.9 {
+            return .caution(reason: "Até 10% abaixo da meta líquida por hora após combustível; avalie o destino.",
+                            estimatedNet: net, netPerHour: netPerHour)
         }
-        let rejection = belowPreferredFare
-            ? String(format: "Valor abaixo de R$ %.0f e retorno inferior ao critério excepcional de %.1fx a meta.", settings.preferredMinimumFare, settings.exceptionalMultiplier)
-            : "Valor por hora após combustível abaixo da faixa de atenção."
-        return .reject(reason: rejection, estimatedNet: net, netPerHour: netPerHour)
+
+        return .reject(reason: "Rentabilidade líquida por hora após combustível abaixo da faixa de atenção.",
+                       estimatedNet: net, netPerHour: netPerHour)
     }
 }
 

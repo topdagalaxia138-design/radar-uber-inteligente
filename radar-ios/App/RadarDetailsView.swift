@@ -7,7 +7,7 @@ struct RadarDetailsView: View {
     @AppStorage("fuelCostPerKm", store: RadarEnvironment.sharedDefaults)
     private var fuelCostPerKm = 0.28
     @AppStorage("targetNetPerHour", store: RadarEnvironment.sharedDefaults)
-    private var targetNetPerHour = 0.0
+    private var targetNetPerHour = 40.0
     @AppStorage("observedOfferCount", store: RadarEnvironment.sharedDefaults)
     private var observedOfferCount = 0
     @AppStorage("adaptiveTarget", store: RadarEnvironment.sharedDefaults)
@@ -68,7 +68,7 @@ struct RadarDetailsView: View {
                             .multilineTextAlignment(.trailing)
                             .frame(width: 125)
                     }
-                    Text("Corridas abaixo de R$ 25 só passam quando o retorno líquido por hora atinge 1,5 vez sua meta. Sem meta, o Radar não libera PEGAR.")
+                    Text("Não existe valor mínimo fixo por corrida. A mesma meta líquida por hora após combustível vale para corridas curtas e longas, contando busca + viagem e espera estimada quando houver histórico.")
                         .font(.caption)
                         .foregroundStyle(.secondary)
                 }

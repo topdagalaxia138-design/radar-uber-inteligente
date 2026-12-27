@@ -516,7 +516,7 @@ final class SampleHandler: RPBroadcastSampleHandler {
             adaptiveTarget = RadarDurationCalibration.adjustedTarget(base: financialTarget, regional: regionalTarget, minutes: minutes, predicted: prediction)
         }
         var settings = RadarDecisionSettings(fuelCostPerKilometer: fuel,
-            targetNetPerHour: adaptiveTarget, preferredMinimumFare: 25)
+            targetNetPerHour: adaptiveTarget)
         let configuredIdle = max(0, defaults?.double(forKey: "confirmedIdleMinutes") ?? 0)
         let turnover = offer.platform == .uber
             ? RadarRealizedStrategy.expectedTurnover(destination: offer.destination,

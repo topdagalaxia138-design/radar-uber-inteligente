@@ -36,7 +36,7 @@ Depois:
 - É uma base técnica inicial, ainda não é um app pronto para uso em corridas reais.
 - A extração OCR depende do layout real das ofertas Uber no aparelho. Precisamos validar com capturas de teste autorizadas e ajustar o parser.
 - O parser é conservador: se não separar com confiança embarque e viagem, não recomenda aceitar.
-- O valor de custo de combustível está inicialmente alinhado ao parâmetro histórico de R$ 0,28/km. A meta líquida por hora ainda não está configurada; por isso o motor não aprova ofertas até receber uma meta válida.
+- O custo de combustível é calculado a partir do preço por litro e do consumo configurados no aparelho. A referência inicial é R$ 40 líquidos por hora após combustível (editável), sem valor mínimo fixo por corrida.
 - O destino/cidade é extraído quando o cartão permite. Com pelo menos cinco transições observadas em três dias, o Radar estima o tempo entre chegar a uma cidade e aceitar a próxima corrida, na faixa de horário prevista. Isso usa apenas histórico local confirmado; não é previsão externa de demanda, trânsito ou garantia de nova corrida.
 - A meta de resposta é até 7 segundos, mas latência, entrega de notificações e compatibilidade precisam ser medidas em iPhone real.
 - A Apple exige autorização explícita para iniciar captura/transmissão e autorização separada para notificações.
@@ -50,7 +50,7 @@ Depois:
 
 ## Continuidade em 16/11/2026
 
-V04 preservado. OCR limitado a dois quadros por segundo; deduplicação por valores estruturados com expiração; propostas ambíguas e decisões atrasadas ficam silenciosas. Abaixo do mínimo exige 1,5 vezes a meta horária. O núcleo aceita custo/tempo de reposicionamento, mas ainda não há fonte automática desses dados. Não confundir parâmetros com integração operacional.
+V04 preservado. OCR limitado a dois quadros por segundo; deduplicação por valores estruturados com expiração; propostas ambíguas e decisões atrasadas ficam silenciosas. Não há piso fixo de R$ 25: todas as corridas usam a mesma meta de rentabilidade líquida por hora após combustível, contando busca + viagem e espera estimada somente quando houver histórico. O núcleo aceita custo/tempo de reposicionamento, mas ainda não há fonte automática desses dados. Não confundir parâmetros com integração operacional.
 
 O pacote Swift testa parser, deduplicação, decisão e contabilidade. CI executa `swift test`, compila simulador e iPhone ARM64 sem assinatura e guarda o produto. O artefato sem assinatura NÃO instala no iPhone e não é um IPA distribuível.
 

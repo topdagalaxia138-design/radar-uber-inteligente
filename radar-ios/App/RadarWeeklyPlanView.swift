@@ -170,6 +170,7 @@ struct RadarWeeklyPlanView: View {
                     .font(.caption)
             }
         }
+        }
         .task {
             while !Task.isCancelled {
                 clock = Date()
