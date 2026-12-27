@@ -85,3 +85,6 @@ CI agora empacota `RadarUber-resign.ipa` com assinatura ad hoc local e entitleme
 O app resolve o grupo compartilhado a partir dos metadados ALTAppGroups que o AltStore ajusta durante a reassinatura, e descobre o identificador efetivo da extensão embutida. Isso corrige IDs fixos incompatíveis com reassinatura; NÃO comprova que a conta gratuita consegue provisionar o conjunto no iPhone do usuário. Sem acesso ao grupo, o app mostra erro e a extensão encerra, sem gerar recomendações com parâmetros ausentes.
 
 Referências consultadas: documentação oficial https://faq.altstore.io/altstore-classic/how-to-install-altstore-windows e https://faq.altstore.io/altstore-classic/your-altstore ; implementação de referência https://github.com/altstoreio/AltStore/blob/develop/AltServer/Devices/ALTDeviceManager%2BInstallation.swift (registro de grupos e metadados de assinatura). Com conta gratuita, as instalações expiram em sete dias e precisam ser renovadas. A compatibilidade de captura, grupo e notificações precisa ser testada fisicamente. Não usar este experimento como prova de funcionamento em corridas.
+
+
+Versão de compilação atual: 29. O build iOS desta revisão corrige o fechamento do formulário semanal e aplica a regra sem piso fixo de tarifa.
