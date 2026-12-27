@@ -88,3 +88,6 @@ Referências consultadas: documentação oficial https://faq.altstore.io/altstor
 
 
 Versão de compilação atual: 29. O build iOS desta revisão corrige o fechamento do formulário semanal e aplica a regra sem piso fixo de tarifa.
+
+
+A regra de decisão da V29 não possui tarifa mínima: compara o ganho líquido estimado por hora, após combustível, com a meta configurada. Build number: 29.
