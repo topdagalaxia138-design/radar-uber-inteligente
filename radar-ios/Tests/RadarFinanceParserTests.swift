@@ -213,5 +213,19 @@ final class RadarFinanceParserTests: XCTestCase {
         XCTAssertEqual(reading?.values[.weeklyTrips], 5)
     }
 
+
+    func testNegativeWalletBalanceCarriesAcrossOperationalWeek() {
+        let formatter = ISO8601DateFormatter()
+        let before = formatter.date(from: "2026-12-28T06:59:00Z")!
+        let after = formatter.date(from: "2026-12-28T07:01:00Z")!
+        var state = RadarFinanceState()
+        let reading = RadarFinanceReading(screen: "Ganhos",
+            values: [.walletBalance: -321.45, .weeklyEarnings: -90],
+            weekKey: RadarFinanceParser.weekKey(at: before))
+        state.observe(reading, at: before)
+        XCTAssertEqual(state.latest(.walletBalance, now: after)?.value, -321.45)
+        XCTAssertNil(state.latest(.weeklyEarnings, now: after))
+    }
+
 }
 
