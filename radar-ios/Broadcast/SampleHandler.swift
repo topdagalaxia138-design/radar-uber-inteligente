@@ -513,9 +513,18 @@ final class SampleHandler: RPBroadcastSampleHandler {
         }
         var settings = RadarDecisionSettings(fuelCostPerKilometer: fuel,
             targetNetPerHour: adaptiveTarget, preferredMinimumFare: 25)
-        settings.idleMinutes = max(0, defaults?.double(forKey: "confirmedIdleMinutes") ?? 0)
+        let configuredIdle = max(0, defaults?.double(forKey: "confirmedIdleMinutes") ?? 0)
+        let turnover = offer.platform == .uber
+            ? RadarRealizedStrategy.expectedTurnover(destination: offer.destination,
+                afterTripMinutes: offer.totalMinutes ?? 0, receipts: regionalReceipts, now: now)
+            : nil
+        settings.idleMinutes = max(configuredIdle, turnover?.minutes ?? 0)
         let decision = RadarDecisionEngine.evaluate(offer, settings: settings)
         var strategy: String?
+        if let turnover {
+            strategy = String(format: "Histórico após este destino: cerca de %.0f min até a próxima aceitação (%d observações em %d dias).",
+                turnover.minutes, turnover.samples, turnover.days)
+        }
         if let minutes = offer.totalMinutes, let km = offer.totalKilometers,
            let tripKm = offer.tripKilometers,
            let allowance = RadarRealizedStrategy.affordableEmptyMinutes(fare: offer.fare, tripMinutes: minutes,
