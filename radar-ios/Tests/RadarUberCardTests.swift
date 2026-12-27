@@ -24,11 +24,19 @@ final class RadarUberCardTests: XCTestCase {
         XCTAssertEqual(offer.totalMinutes, 52)
         XCTAssertEqual(offer.totalKilometers!, 51.6, accuracy: 0.001)
         XCTAssertTrue(offer.destination?.contains("Tubarão") == true)
+        XCTAssertTrue(offer.pickupAddress?.contains("Morro da Fumaça") == true)
         let settings = RadarDecisionSettings(fuelCostPerKilometer: 0.28, targetNetPerHour: 40)
         guard case .accept(_, let net, let perHour) = RadarDecisionEngine.evaluate(offer, settings: settings) else { return XCTFail() }
         XCTAssertEqual(net, 72.982, accuracy: 0.001)
         XCTAssertEqual(perHour, 84.21, accuracy: 0.01)
     }
+    func testDifferentAddressesAcrossAccurateOCRPassesAreNotConfirmed() {
+        guard case .complete(let original) = RadarOfferParser.parse(card) else { return XCTFail() }
+        let changedAddress = card.replacingOccurrences(of: "Morro da Fumaça", with: "Içara")
+        guard case .complete(let changed) = RadarOfferParser.parse(changedAddress) else { return XCTFail() }
+        XCTAssertFalse(original.hasSameMeasurements(as: changed))
+    }
+
     func testCommaMetricsAndParentheses() {
         let changed = card.replacingOccurrences(of: "18 min • 15.6 km", with: "18 min (15,6 km)")
         guard case .complete(let offer) = RadarOfferParser.parse(changed) else { return XCTFail() }
