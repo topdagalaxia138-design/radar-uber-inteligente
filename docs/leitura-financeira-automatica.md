@@ -15,6 +15,12 @@ Com Radar Leitura ativo, abrir telas financeiras reconhecidas na Uber dispara du
 O parser exige marcador visível relacionado à Uber, rejeita a tela do próprio Radar, notificações e cartões de oferta. ReplayKit não informa a identidade do aplicativo: isto é reconhecimento do conteúdo, não prova de origem/autenticidade.
 Valores e movimentos precisam concordar nas duas leituras. Datas não visíveis não são inferidas. Cabeçalhos de período ambíguos e valores conflitantes não são importados. A leitura parcial pode deixar campos pendentes.
 
+## Semana operacional e saldo acumulado
+
+A semana usada nos totais, movimentos, abastecimento e progresso começa na segunda-feira às 04:00 e termina na segunda seguinte às 04:00, no fuso America/Sao_Paulo. Antes das 04:00 de segunda, a leitura ainda pertence à semana anterior.
+
+O saldo da Carteira Uber e o aluguel pendente são observações acumuladas e não são zerados na virada semanal. Ganhos, contagem de viagens e lançamentos semanais são filtrados pela semana operacional atual. O saldo negativo anterior, portanto, continua visível sem carregar os ganhos da semana anterior.
+
 ## Regras contra falsas contas
 - Saldo Uber não é automaticamente saldo do aluguel.
 - Valores das linhas de viagem em dinheiro neste extrato são movimentos do saldo, não o dinheiro recebido.
