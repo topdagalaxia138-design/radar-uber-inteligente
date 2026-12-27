@@ -16,9 +16,15 @@ struct RadarOffer: Equatable {
             guard let a, let b, a.isFinite, b.isFinite else { return false }
             return abs(a - b) < 0.001
         }
+        func normalized(_ value: String?) -> String? {
+            value?.folding(options: [.diacriticInsensitive, .caseInsensitive], locale: Locale(identifier: "pt_BR"))
+                .split(whereSeparator: { $0.isWhitespace }).joined(separator: " ")
+        }
         return platform == other.platform && abs(fare - other.fare) < 0.001
             && equal(pickupMinutes, other.pickupMinutes) && equal(tripMinutes, other.tripMinutes)
             && equal(pickupKilometers, other.pickupKilometers) && equal(tripKilometers, other.tripKilometers)
+            && normalized(destination) == normalized(other.destination)
+            && normalized(pickupAddress) == normalized(other.pickupAddress)
     }
 
     var totalMinutes: Double? {
