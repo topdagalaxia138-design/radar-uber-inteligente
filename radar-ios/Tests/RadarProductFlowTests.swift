@@ -12,10 +12,10 @@ final class RadarProductFlowTests: XCTestCase {
             RadarDecisionEngine.evaluate(RadarOffer(fare: fare, pickupMinutes: 2, tripMinutes: 8,
                 pickupKilometers: 1, tripKilometers: 2, rawText: ""), settings: settings)
         }
-        guard case .accept = decide(7) else { return XCTFail() }
-        guard case .caution = decide(6.4) else { return XCTFail() }
-        guard case .reject = decide(5.9) else { return XCTFail() }
-        XCTAssertEqual(RadarDecisionNotice(decide(6.4), destination: nil)?.title, "🟡 RADAR • ATENÇÃO")
+        guard case .accept = decide(10) else { return XCTFail() }
+        guard case .caution = decide(9.4) else { return XCTFail() }
+        guard case .reject = decide(8.9) else { return XCTFail() }
+        XCTAssertEqual(RadarDecisionNotice(decide(9.4), destination: nil)?.title, "🟡 RADAR • ATENÇÃO")
         let expensive = RadarDecisionSettings(fuelCostPerKilometer: 10, targetNetPerHour: 40, preferredMinimumFare: 25)
         guard case .reject = RadarDecisionEngine.evaluate(RadarOffer(fare: 5, pickupMinutes: 2, tripMinutes: 8,
             pickupKilometers: 1, tripKilometers: 2, rawText: ""), settings: expensive) else { return XCTFail() }
