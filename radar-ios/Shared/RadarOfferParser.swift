@@ -8,6 +8,7 @@ struct RadarOffer: Equatable {
     let tripKilometers: Double?
     let rawText: String
     var destination: String? = nil
+    var pickupAddress: String? = nil
     var platform: RadarPlatform = .uber
 
     func hasSameMeasurements(as other: RadarOffer) -> Bool {
@@ -106,8 +107,21 @@ enum RadarOfferParser {
         }.flatMap(metrics)
 
         if let pickup, let trip {
+            let pickupIndex = lines.firstIndex { $0.localizedCaseInsensitiveContains("buscar")
+                || $0.localizedCaseInsensitiveContains("embarque")
+                || $0.localizedCaseInsensitiveContains("até o passageiro") }
+            let tripIndex = lines.firstIndex { $0.localizedCaseInsensitiveContains("destino")
+                || $0.localizedCaseInsensitiveContains("viagem")
+                || $0.localizedCaseInsensitiveContains("chegada") }
+            let pickupAddress = pickupIndex.flatMap { index in
+                addressLines(in: lines, from: index + 1, to: tripIndex ?? lines.count).joined(separator: ", ")
+            }
+            let destination = tripIndex.flatMap { index in
+                addressLines(in: lines, from: index + 1, to: lines.count).joined(separator: ", ")
+            }
             return .complete(RadarOffer(fare: fare, pickupMinutes: pickup.minutes,
-                tripMinutes: trip.minutes, pickupKilometers: pickup.km, tripKilometers: trip.km, rawText: text, platform: platform))
+                tripMinutes: trip.minutes, pickupKilometers: pickup.km, tripKilometers: trip.km,
+                rawText: text, destination: destination, pickupAddress: pickupAddress, platform: platform))
         }
 
         // Observed UberX/Priority card: pickup row then trip row, without textual labels.
@@ -134,6 +148,21 @@ enum RadarOfferParser {
             offer.destination = addressLines.joined(separator: ", ")
         }
         return .complete(offer)
+    }
+
+    private static func addressLines(in lines: [String], from start: Int, to end: Int) -> [String] {
+        guard start < end, start >= 0, end <= lines.count else { return [] }
+        return lines[start..<end].filter { line in
+            let value = line.trimmingCharacters(in: .whitespacesAndNewlines)
+            guard !value.isEmpty, value.rangeOfCharacter(from: .letters) != nil,
+                  !value.localizedCaseInsensitiveContains("R$"),
+                  !value.localizedCaseInsensitiveContains("Tenho interesse"),
+                  !value.localizedCaseInsensitiveContains("Aceitar"),
+                  metrics(value) == nil else { return false }
+            if value.range(of: #"^\s*\d+[,.]\d{1,2}\s*\(\d+\)\s*$"#, options: .regularExpression) != nil { return false }
+            if value.localizedCaseInsensitiveContains("est. de") || value.localizedCaseInsensitiveContains("por km") { return false }
+            return true
+        }.prefix(2).map { $0 }
     }
 
     private static func metrics(_ text: String) -> (minutes: Double, km: Double)? {
