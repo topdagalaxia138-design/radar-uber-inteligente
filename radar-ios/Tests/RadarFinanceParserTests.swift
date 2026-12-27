@@ -207,7 +207,7 @@ final class RadarFinanceParserTests: XCTestCase {
     func testDateRangeBeforeMondayFourBelongsToPreviousOperationalWeek() {
         let formatter = ISO8601DateFormatter()
         let before = formatter.date(from: "2026-12-28T06:59:00Z")!
-        let text = "Uber Driver\\nGanhos\\n21 de dez. - 27 de dez.\\nTotal de ganhos\\nR$ 100,00\\nViagens\\n5"
+        let text = "Uber Driver\nGanhos\n21 de dez. - 27 de dez.\nTotal de ganhos\nR$ 100,00\nViagens\n5"
         let reading = RadarFinanceParser.parse(text, now: before)
         XCTAssertEqual(reading?.weekKey, "2026-12-21")
         XCTAssertEqual(reading?.values[.weeklyTrips], 5)
