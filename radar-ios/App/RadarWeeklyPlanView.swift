@@ -9,7 +9,7 @@ struct RadarWeeklyPlanView: View {
     @AppStorage("vehicleOwnership", store: RadarEnvironment.sharedDefaults) private var ownership = RadarVehicleOwnership.rented.rawValue
     @AppStorage("monthlyVehicleBudget", store: RadarEnvironment.sharedDefaults) private var vehicleBudget = 0.0
     @AppStorage("plannedWeeklyPassBudget", store: RadarEnvironment.sharedDefaults) private var passBudget = -1.0
-    @AppStorage("minimumBenefitKilometers", store: RadarEnvironment.sharedDefaults) private var minimumBenefitKilometers = 1200.0
+    @AppStorage("minimumBenefitKilometers", store: RadarEnvironment.sharedDefaults) private var minimumBenefitKilometers = 1500.0
     private enum NumberField: Hashable { case rental, vehicle, goal, pass, kilometers }
     @FocusState private var editingNumber: NumberField?
     @State private var finance = RadarFinanceState()
@@ -138,13 +138,13 @@ struct RadarWeeklyPlanView: View {
                 let weekly = RadarPeriodPerformance.calculate(from: interval.start, until: min(interval.end, clock),
                     journeys: journeys, distances: distances, payments: payments, purchases: [])
                 let kilometerTarget = minimumBenefitKilometers.isFinite && minimumBenefitKilometers > 0
-                    ? minimumBenefitKilometers : 1200
+                    ? minimumBenefitKilometers : 1500
                 Text(progress.label)
                 if let remaining = progress.remaining { Text("Faltam \\(remaining) para a meta de 80 corridas") }
                 HStack {
                     Text("Meta semanal de quilômetros")
                     Spacer()
-                    TextField("1200", value: $minimumBenefitKilometers, format: .number)
+                    TextField("1500", value: $minimumBenefitKilometers, format: .number)
                         .focused($editingNumber, equals: .kilometers)
                         .keyboardType(.decimalPad)
                         .multilineTextAlignment(.trailing)
