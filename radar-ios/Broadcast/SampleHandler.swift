@@ -156,7 +156,11 @@ final class SampleHandler: RPBroadcastSampleHandler {
         }
         if now - journeyHeartbeatAt >= 10 {
             journeyHeartbeatAt = now
-            RadarEnvironment.journeyStore?.update { $0.heartbeat(at: Date()) }
+            let heartbeatDate = Date()
+            RadarEnvironment.journeyStore?.update {
+                $0.rolloverIfNeeded(at: heartbeatDate)
+                $0.heartbeat(at: heartbeatDate)
+            }
         }
         if RadarRuntimePolicy.shouldStopForHeat(thermalLevel: level) {
             if now - heartbeatAt >= 2 {
