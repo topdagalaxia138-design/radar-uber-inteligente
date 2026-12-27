@@ -24,7 +24,7 @@ final class RadarUberCardTests: XCTestCase {
         XCTAssertEqual(offer.totalMinutes, 52)
         XCTAssertEqual(offer.totalKilometers!, 51.6, accuracy: 0.001)
         XCTAssertTrue(offer.destination?.contains("Tubarão") == true)
-        let settings = RadarDecisionSettings(fuelCostPerKilometer: 0.28, targetNetPerHour: 40, preferredMinimumFare: 25)
+        let settings = RadarDecisionSettings(fuelCostPerKilometer: 0.28, targetNetPerHour: 40)
         guard case .accept(_, let net, let perHour) = RadarDecisionEngine.evaluate(offer, settings: settings) else { return XCTFail() }
         XCTAssertEqual(net, 72.982, accuracy: 0.001)
         XCTAssertEqual(perHour, 84.21, accuracy: 0.01)

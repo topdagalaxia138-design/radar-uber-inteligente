@@ -10,7 +10,7 @@ final class RadarEndToEndTests: XCTestCase {
     func testOfferToPaymentToWeeklyProgressWithoutDuplicate() throws {
         let text = "UberX\nR$ 65,00\n5 min (3 km)\n33 min (25,7 km)\nDestino de teste\nAceitar"
         guard case .complete(let offer) = RadarOfferParser.parse(text) else { return XCTFail("Offer not parsed") }
-        let settings = RadarDecisionSettings(fuelCostPerKilometer: 0.307, targetNetPerHour: 40, preferredMinimumFare: 25)
+        let settings = RadarDecisionSettings(fuelCostPerKilometer: 0.307, targetNetPerHour: 40)
         guard case .accept = RadarDecisionEngine.evaluate(offer, settings: settings) else { return XCTFail("Expected approval") }
         var finance = RadarFinanceState()
         finance.observe(.init(screen: "Ganhos", values: [.weeklyTrips: 31], weekKey: RadarFinanceParser.weekKey(at: now)), at: now)
@@ -213,19 +213,19 @@ final class RadarEndToEndTests: XCTestCase {
         XCTAssertEqual(distance.readings[0].fuelLiters, 2, accuracy: 0.001)
     }
 
-    func testLowFareRequiresOneAndAHalfTimesHourlyTarget() {
+    func testLowFareCanPassBySameHourlyTarget() {
         let lowFare = RadarOffer(fare: 20, pickupMinutes: 2, tripMinutes: 8,
             pickupKilometers: 0.5, tripKilometers: 2, rawText: "")
         let settings = RadarDecisionSettings(fuelCostPerKilometer: 0.30,
-            targetNetPerHour: 40, preferredMinimumFare: 25)
+            targetNetPerHour: 40)
         guard case .accept = RadarDecisionEngine.evaluate(lowFare, settings: settings) else {
-            return XCTFail("A low fare with exceptional hourly return should pass")
+            return XCTFail("A low fare should pass when it meets the same net hourly target")
         }
 
-        let weakLowFare = RadarOffer(fare: 12, pickupMinutes: 5, tripMinutes: 10,
+        let weakLowFare = RadarOffer(fare: 8, pickupMinutes: 5, tripMinutes: 10,
             pickupKilometers: 1, tripKilometers: 4, rawText: "")
         guard case .reject = RadarDecisionEngine.evaluate(weakLowFare, settings: settings) else {
-            return XCTFail("A low fare below the exceptional threshold must be rejected")
+            return XCTFail("A low fare below the net hourly target must be rejected")
         }
     }
 
@@ -273,8 +273,7 @@ final class RadarEndToEndTests: XCTestCase {
         let shortTrip = RadarOffer(fare: 18, pickupMinutes: 1, tripMinutes: 9,
             pickupKilometers: 0.5, tripKilometers: 2, rawText: "")
         var immediate = RadarDecisionSettings(fuelCostPerKilometer: 0.30,
-            targetNetPerHour: 40, preferredMinimumFare: 25)
-        immediate.exceptionalMultiplier = 1.5
+            targetNetPerHour: 40)
         guard case .accept = RadarDecisionEngine.evaluate(shortTrip, settings: immediate) else {
             return XCTFail("Short trip should pass when the next-trip interval is negligible")
         }

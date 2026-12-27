@@ -2,7 +2,7 @@ import XCTest
 @testable import RadarCore
 
 final class RadarDecisionNoticeTests: XCTestCase {
-    let settings = RadarDecisionSettings(fuelCostPerKilometer: 0.28, targetNetPerHour: 40, preferredMinimumFare: 25)
+    let settings = RadarDecisionSettings(fuelCostPerKilometer: 0.28, targetNetPerHour: 40)
     func offer(_ fare: Double, _ minutes: Double, _ km: Double) -> RadarOffer {
         RadarOffer(fare: fare, pickupMinutes: 0, tripMinutes: minutes,
                    pickupKilometers: 0, tripKilometers: km, rawText: "")

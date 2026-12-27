@@ -6,24 +6,22 @@ final class RadarCoreTests: XCTestCase {
         RadarOffer(fare: fare, pickupMinutes: 10, tripMinutes: 20,
                    pickupKilometers: 2, tripKilometers: 10, rawText: "")
     }
-    func testBelowMinimumFareRequiresExceptionalHourlyReturn() {
-        let settings = RadarDecisionSettings(fuelCostPerKilometer: 0.28, targetNetPerHour: 40, preferredMinimumFare: 25)
+    func testNoFixedFareFloorUsesSameHourlyTarget() {
+        let settings = RadarDecisionSettings(fuelCostPerKilometer: 0.28, targetNetPerHour: 40)
         if case .accept = RadarDecisionEngine.evaluate(offer(), settings: settings) {} else { XCTFail() }
-        if case .reject = RadarDecisionEngine.evaluate(offer(24), settings: settings) {} else { XCTFail() }
-        let exceptional = RadarOffer(fare: 24, pickupMinutes: 2, tripMinutes: 18,
-            pickupKilometers: 2, tripKilometers: 10, rawText: "")
-        if case .accept = RadarDecisionEngine.evaluate(exceptional, settings: settings) {} else { XCTFail() }
+        if case .accept = RadarDecisionEngine.evaluate(offer(24), settings: settings) {} else { XCTFail() }
+        if case .reject = RadarDecisionEngine.evaluate(offer(15), settings: settings) {} else { XCTFail() }
     }
     func testMissingTargetNeverApproves() {
-        let settings = RadarDecisionSettings(fuelCostPerKilometer: 0.28, targetNetPerHour: 0, preferredMinimumFare: 25)
+        let settings = RadarDecisionSettings(fuelCostPerKilometer: 0.28, targetNetPerHour: 0)
         if case .insufficient = RadarDecisionEngine.evaluate(offer(), settings: settings) {} else { XCTFail() }
     }
     func testInvalidNumbersNeverApprove() {
-        let settings = RadarDecisionSettings(fuelCostPerKilometer: .nan, targetNetPerHour: 40, preferredMinimumFare: 25)
+        let settings = RadarDecisionSettings(fuelCostPerKilometer: .nan, targetNetPerHour: 40)
         if case .insufficient = RadarDecisionEngine.evaluate(offer(), settings: settings) {} else { XCTFail() }
     }
     func testRepositionCanMakeOfferUnprofitable() {
-        var settings = RadarDecisionSettings(fuelCostPerKilometer: 0.28, targetNetPerHour: 40, preferredMinimumFare: 25)
+        var settings = RadarDecisionSettings(fuelCostPerKilometer: 0.28, targetNetPerHour: 40)
         settings.repositionKilometers = 20
         settings.repositionMinutes = 40
         if case .reject = RadarDecisionEngine.evaluate(offer(), settings: settings) {} else { XCTFail() }
