@@ -89,7 +89,7 @@ final class RadarRuntimePolicyTests: XCTestCase {
         let text = """
         UberX
         Exclusivo
-        R$ 17,59
+        R$ 22,50
         Est. de R$1,12/km
         8 min • 7.6 km
         Endereço de teste
