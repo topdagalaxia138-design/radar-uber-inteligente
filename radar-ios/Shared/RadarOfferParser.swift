@@ -146,12 +146,12 @@ enum RadarOfferParser {
         }
         var offer = RadarOffer(fare: fare, pickupMinutes: rows[0].minutes,
             tripMinutes: rows[1].minutes, pickupKilometers: rows[0].km, tripKilometers: rows[1].km, rawText: text, platform: platform)
-        let addressLines = lines.dropFirst(rows[1].index + 1)
+        let destinationLines = lines.dropFirst(rows[1].index + 1)
             .prefix { !$0.localizedCaseInsensitiveContains("Tenho interesse")
                 && !$0.localizedCaseInsensitiveContains("Aceitar") }
             .prefix(2)
-        if !addressLines.isEmpty {
-            offer.destination = addressLines.joined(separator: ", ")
+        if !destinationLines.isEmpty {
+            offer.destination = destinationLines.joined(separator: ", ")
         }
         return .complete(offer)
     }
