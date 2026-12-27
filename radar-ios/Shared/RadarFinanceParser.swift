@@ -30,16 +30,27 @@ struct RadarFinanceReading: Equatable {
 }
 
 enum RadarFinanceParser {
-    static func weekKey(at date: Date) -> String {
+    // Operational week follows the driver's Uber/rental cycle:
+    // Monday 04:00 through the next Monday 04:00 (end exclusive).
+    static func weekInterval(at date: Date) -> DateInterval {
         var calendar = Calendar(identifier: .gregorian)
         calendar.timeZone = TimeZone(identifier: "America/Sao_Paulo")!
         calendar.firstWeekday = 2
-        let start = calendar.dateInterval(of: .weekOfYear, for: date)!.start
+        let shifted = date.addingTimeInterval(-4 * 60 * 60)
+        let monday = calendar.dateInterval(of: .weekOfYear, for: shifted)!.start
+        let start = calendar.date(bySettingHour: 4, minute: 0, second: 0, of: monday)!
+        let end = calendar.date(byAdding: .day, value: 7, to: start)!
+        return DateInterval(start: start, end: end)
+    }
+
+    static func weekKey(at date: Date) -> String {
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.timeZone = TimeZone(identifier: "America/Sao_Paulo")!
         let formatter = DateFormatter()
         formatter.locale = Locale(identifier: "en_US_POSIX")
         formatter.timeZone = calendar.timeZone
         formatter.dateFormat = "yyyy-MM-dd"
-        return formatter.string(from: start)
+        return formatter.string(from: weekInterval(at: date).start)
     }
 
     private static func normalizedLines(_ text: String) -> [String] {
@@ -168,11 +179,11 @@ enum RadarFinanceParser {
         if lines.contains(where: { $0 == "semana passada" || $0 == "ultima semana" }) { return false }
         let relativeCurrentWeek = lines.contains("esta semana") || lines.contains("semana atual")
         var hasDateRange = false
-        // Accept only the date range of this calendar week (Monday -> Sunday/Monday).
+        // Match the displayed range against the same Monday 04:00 operational week.
         var calendar = Calendar(identifier: .gregorian)
         calendar.timeZone = TimeZone(identifier: "America/Sao_Paulo")!
         calendar.firstWeekday = 2
-        let monday = calendar.dateInterval(of: .weekOfYear, for: now)!.start
+        let monday = weekInterval(at: now).start
         let expression = try! NSRegularExpression(pattern: #"(\d{1,2})\s*(?:de\s+)?(jan|fev|mar|abr|mai|jun|jul|ago|set|out|nov|dez)\.?"#)
         let months = ["jan", "fev", "mar", "abr", "mai", "jun", "jul", "ago", "set", "out", "nov", "dez"]
         let candidates = lines + zip(lines, lines.dropFirst()).map { $0 + " " + $1 }
