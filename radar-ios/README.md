@@ -37,7 +37,7 @@ Depois:
 - A extração OCR depende do layout real das ofertas Uber no aparelho. Precisamos validar com capturas de teste autorizadas e ajustar o parser.
 - O parser é conservador: se não separar com confiança embarque e viagem, não recomenda aceitar.
 - O valor de custo de combustível está inicialmente alinhado ao parâmetro histórico de R$ 0,28/km. A meta líquida por hora ainda não está configurada; por isso o motor não aprova ofertas até receber uma meta válida.
-- Ainda não há leitura de destino, trânsito, demanda, retorno provável ou aprendizagem com corridas concluídas.
+- O destino/cidade é extraído quando o cartão permite. Com pelo menos cinco transições observadas em três dias, o Radar estima o tempo entre chegar a uma cidade e aceitar a próxima corrida, na faixa de horário prevista. Isso usa apenas histórico local confirmado; não é previsão externa de demanda, trânsito ou garantia de nova corrida.
 - A meta de resposta é até 7 segundos, mas latência, entrega de notificações e compatibilidade precisam ser medidas em iPhone real.
 - A Apple exige autorização explícita para iniciar captura/transmissão e autorização separada para notificações.
 - O build, assinatura e instalação precisam ser feitos em macOS/Xcode. Este repositório pode ser preparado no Windows, mas Windows sozinho não compila nem assina um app iOS.
@@ -54,9 +54,9 @@ V04 preservado. OCR limitado a dois quadros por segundo; deduplicação por valo
 
 O pacote Swift testa parser, deduplicação, decisão e contabilidade. CI executa `swift test`, compila simulador e iPhone ARM64 sem assinatura e guarda o produto. O artefato sem assinatura NÃO instala no iPhone e não é um IPA distribuível.
 
-A contabilidade separa cartão/PIX Uber de dinheiro/maquininha, evita duplicação por ID e desconta aluguel uma única vez. É núcleo sem importador de transações nem tela de finanças; ofertas detectadas não são lançadas como ganhos. A referência de 80 corridas vem do histórico do motorista, não representa confirmação atual dos benefícios Zarp Super. Sem contrato/regras atuais, não inventamos descontos.
+A camada local separa cartão/PIX Uber de dinheiro/maquininha, evita duplicação por ID e não credita aluguel a pagamentos em dinheiro/maquininha. A tela financeira mostra observações e movimentos capturados, mas não é um importador de extrato completo nem tem conexão com a API Uber; ofertas detectadas não são lançadas como ganhos. A referência de 80 corridas vem do histórico do motorista, não representa confirmação atual dos benefícios Zarp Super. Sem contrato/regras atuais, não inventamos descontos.
 
-Ainda pendentes: OCR validado com ofertas reais, destino, fonte de reposicionamento/ociosidade, integração financeira, aprendizagem a partir de resultados confirmados e benefícios Zarp. Não há promessa de captura invisível: ReplayKit exige início explícito pelo usuário em cada sessão.
+Ainda pendentes: validação do OCR e das notificações no iPhone real; inferência confiável dos quilômetros vazios entre corridas; conciliação completa com extratos Uber/Zarp e importação de transações; confirmação dos benefícios Zarp; assinatura e instalação estáveis no iPhone. A estimativa de rotatividade usa sequências de corridas observadas e só é ativada com histórico mínimo. Não há captura invisível: ReplayKit exige início explícito pelo usuário em cada sessão.
 
 ### Instalação a partir do Windows
 
