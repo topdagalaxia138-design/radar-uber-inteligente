@@ -64,6 +64,64 @@ struct RadarRealizedStrategy {
         return base * min(1.20, max(1, 1 / max(0.5, ratio)))
     }
 
+    struct TurnoverEstimate {
+        let minutes: Double
+        let samples: Int
+        let days: Int
+    }
+
+    // Estimate the time from arrival in a destination city until the next
+    // completed trip is accepted. This is learned only from observed trip
+    // boundaries, grouped by projected arrival time and independent days.
+    // Sparse history returns nil instead of inventing local demand.
+    static func expectedTurnover(destination: String?, afterTripMinutes: Double,
+                                 receipts: [RadarReceipt], now: Date) -> TurnoverEstimate? {
+        guard let city = RadarAdaptiveHistory.city(in: destination),
+              afterTripMinutes.isFinite, afterTripMinutes >= 0 else { return nil }
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.timeZone = TimeZone(identifier: "America/Sao_Paulo")!
+        let projectedArrival = now.addingTimeInterval(afterTripMinutes * 60)
+        let projectedBand = calendar.component(.hour, from: projectedArrival) / 3
+
+        var seen = Set<String>()
+        let eligible = receipts.filter { receipt in
+            guard let accepted = receipt.acceptedAt, let completed = receipt.completedAt,
+                  accepted < completed, completed <= now,
+                  now.timeIntervalSince(completed) <= 28 * 86400,
+                  receipt.cancelledAt == nil, seen.insert(receipt.id).inserted else { return false }
+            return true
+        }.sorted { ($0.acceptedAt ?? .distantPast) < ($1.acceptedAt ?? .distantPast) }
+
+        let destinationTrips = eligible.filter { receipt in
+            guard let completed = receipt.completedAt,
+                  receipt.offer?.destinationCity == city else { return false }
+            return calendar.component(.hour, from: completed) / 3 == projectedBand
+        }
+
+        var samplesByDay: [Date: [Double]] = [:]
+        for trip in destinationTrips {
+            guard let completed = trip.completedAt,
+                  let next = eligible.first(where: {
+                      $0.id != trip.id && ($0.acceptedAt ?? .distantPast) > completed
+                  }),
+                  let nextAccepted = next.acceptedAt else { continue }
+            let minutes = nextAccepted.timeIntervalSince(completed) / 60
+            guard minutes > 0, minutes <= 45 else { continue }
+            samplesByDay[calendar.startOfDay(for: completed), default: []].append(minutes)
+        }
+
+        let sampleCount = samplesByDay.values.reduce(0) { $0 + $1.count }
+        guard samplesByDay.count >= 3, sampleCount >= 5 else { return nil }
+        func median(_ values: [Double]) -> Double {
+            let sorted = values.sorted()
+            return (sorted[(sorted.count - 1) / 2] + sorted[sorted.count / 2]) / 2
+        }
+        let dailyMedians = samplesByDay.values.map(median)
+        let minutes = median(dailyMedians)
+        guard minutes.isFinite else { return nil }
+        return .init(minutes: max(0, min(45, minutes)), samples: sampleCount, days: samplesByDay.count)
+    }
+
     // A scenario, not a learned probability: maximum empty minutes affordable
     // at a specified empty distance while maintaining the driver's target.
     static func affordableEmptyMinutes(fare: Double, tripMinutes: Double, tripKm: Double,
