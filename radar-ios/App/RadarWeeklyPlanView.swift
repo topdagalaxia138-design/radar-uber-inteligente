@@ -158,10 +158,8 @@ struct RadarWeeklyPlanView: View {
                     Text("Quilometragem GPS ainda não disponível. Ative o acompanhamento de GPS em Jornada e resultado.")
                         .foregroundStyle(.secondary)
                 }
-                if !weekly.completeCoverage {
-                    Text("A quilometragem é parcial e depende de o GPS e o Radar estarem ativos. Não comprova sozinha a elegibilidade oficial da locadora.")
-                        .font(.caption).foregroundStyle(.orange)
-                }
+                Text("A quilometragem representa apenas os trechos acompanhados pelo GPS; jornadas interrompidas ou sem GPS podem ficar de fora. Não comprova sozinha a elegibilidade oficial da locadora.")
+                    .font(.caption).foregroundStyle(.orange)
                 Text("A referência de 80 corridas e a meta de quilômetros devem ser cumpridas juntas quando exigidas pela locadora. Ofertas analisadas não contam como viagens concluídas; a semana anterior não é somada à atual.")
                     .font(.caption)
             }
