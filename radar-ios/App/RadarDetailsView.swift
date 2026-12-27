@@ -7,7 +7,7 @@ struct RadarDetailsView: View {
     @AppStorage("fuelCostPerKm", store: RadarEnvironment.sharedDefaults)
     private var fuelCostPerKm = 0.28
     @AppStorage("targetNetPerHour", store: RadarEnvironment.sharedDefaults)
-    private var targetNetPerHour = 0.0
+    private var targetNetPerHour = 40.0
     @AppStorage("observedOfferCount", store: RadarEnvironment.sharedDefaults)
     private var observedOfferCount = 0
     @AppStorage("adaptiveTarget", store: RadarEnvironment.sharedDefaults)
@@ -68,7 +68,7 @@ struct RadarDetailsView: View {
                             .multilineTextAlignment(.trailing)
                             .frame(width: 125)
                     }
-                    Text("Corridas abaixo de R$ 25 usam a mesma meta das demais: retorno por minuto após combustível. Sem meta, o Radar não libera PEGAR.")
+                    Text("Não existe valor mínimo fixo por corrida. A mesma meta líquida por hora após combustível vale para corridas curtas e longas, contando busca + viagem e espera estimada quando houver histórico.")
                         .font(.caption)
                         .foregroundStyle(.secondary)
                 }
@@ -86,7 +86,7 @@ struct RadarDetailsView: View {
                 }.buttonStyle(.borderedProminent)
                 Text("Teste real: análise após combustível")
                     .font(.headline)
-                Text("Aluguel, Passe e saldo semanal ainda não entram nesta recomendação.")
+                Text("Aluguel e Passe entram no alvo por hora quando configurados no planejamento semanal. O saldo da carteira permanece separado e não é tratado automaticamente como lucro ou aluguel.")
                     .font(.caption).foregroundStyle(.secondary)
                 Text("Transmissão de tela").font(.headline)
                 BroadcastPicker()

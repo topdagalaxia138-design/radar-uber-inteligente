@@ -89,7 +89,7 @@ final class RadarRuntimePolicyTests: XCTestCase {
         let text = """
         UberX
         Exclusivo
-        R$ 17,59
+        R$ 22,50
         Est. de R$1,12/km
         8 min • 7.6 km
         Endereço de teste
@@ -102,8 +102,8 @@ final class RadarRuntimePolicyTests: XCTestCase {
         guard case .complete(let offer) = RadarOfferParser.parse(text) else { return XCTFail() }
         XCTAssertEqual(offer.totalMinutes, 16)
         XCTAssertEqual(offer.totalKilometers!, 15.7, accuracy: 0.001)
-        let highFuel = RadarDecisionSettings(fuelCostPerKilometer: 4.2 / 9, targetNetPerHour: 40, preferredMinimumFare: 25)
-        let lowerFuel = RadarDecisionSettings(fuelCostPerKilometer: 0.372, targetNetPerHour: 40, preferredMinimumFare: 25)
+        let highFuel = RadarDecisionSettings(fuelCostPerKilometer: 0.8, targetNetPerHour: 40)
+        let lowerFuel = RadarDecisionSettings(fuelCostPerKilometer: 0.372, targetNetPerHour: 40)
         guard case .caution = RadarDecisionEngine.evaluate(offer, settings: highFuel) else { return XCTFail() }
         guard case .accept = RadarDecisionEngine.evaluate(offer, settings: lowerFuel) else { return XCTFail() }
     }

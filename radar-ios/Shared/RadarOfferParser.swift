@@ -8,6 +8,7 @@ struct RadarOffer: Equatable {
     let tripKilometers: Double?
     let rawText: String
     var destination: String? = nil
+    var pickupAddress: String? = nil
     var platform: RadarPlatform = .uber
 
     func hasSameMeasurements(as other: RadarOffer) -> Bool {
@@ -15,9 +16,15 @@ struct RadarOffer: Equatable {
             guard let a, let b, a.isFinite, b.isFinite else { return false }
             return abs(a - b) < 0.001
         }
+        func normalized(_ value: String?) -> String? {
+            value?.folding(options: [.diacriticInsensitive, .caseInsensitive], locale: Locale(identifier: "pt_BR"))
+                .split(whereSeparator: { $0.isWhitespace }).joined(separator: " ")
+        }
         return platform == other.platform && abs(fare - other.fare) < 0.001
             && equal(pickupMinutes, other.pickupMinutes) && equal(tripMinutes, other.tripMinutes)
             && equal(pickupKilometers, other.pickupKilometers) && equal(tripKilometers, other.tripKilometers)
+            && normalized(destination) == normalized(other.destination)
+            && normalized(pickupAddress) == normalized(other.pickupAddress)
     }
 
     var totalMinutes: Double? {
@@ -106,8 +113,21 @@ enum RadarOfferParser {
         }.flatMap(metrics)
 
         if let pickup, let trip {
+            let pickupIndex = lines.firstIndex { $0.localizedCaseInsensitiveContains("buscar")
+                || $0.localizedCaseInsensitiveContains("embarque")
+                || $0.localizedCaseInsensitiveContains("até o passageiro") }
+            let tripIndex = lines.firstIndex { $0.localizedCaseInsensitiveContains("destino")
+                || $0.localizedCaseInsensitiveContains("viagem")
+                || $0.localizedCaseInsensitiveContains("chegada") }
+            let pickupAddress = pickupIndex.flatMap { index in
+                addressLines(in: lines, from: index + 1, to: tripIndex ?? lines.count).joined(separator: ", ")
+            }
+            let destination = tripIndex.flatMap { index in
+                addressLines(in: lines, from: index + 1, to: lines.count).joined(separator: ", ")
+            }
             return .complete(RadarOffer(fare: fare, pickupMinutes: pickup.minutes,
-                tripMinutes: trip.minutes, pickupKilometers: pickup.km, tripKilometers: trip.km, rawText: text, platform: platform))
+                tripMinutes: trip.minutes, pickupKilometers: pickup.km, tripKilometers: trip.km,
+                rawText: text, destination: destination, pickupAddress: pickupAddress, platform: platform))
         }
 
         // Observed UberX/Priority card: pickup row then trip row, without textual labels.
@@ -126,14 +146,30 @@ enum RadarOfferParser {
         }
         var offer = RadarOffer(fare: fare, pickupMinutes: rows[0].minutes,
             tripMinutes: rows[1].minutes, pickupKilometers: rows[0].km, tripKilometers: rows[1].km, rawText: text, platform: platform)
-        let addressLines = lines.dropFirst(rows[1].index + 1)
-            .prefix { !$0.localizedCaseInsensitiveContains("Tenho interesse")
-                && !$0.localizedCaseInsensitiveContains("Aceitar") }
-            .prefix(2)
-        if !addressLines.isEmpty {
-            offer.destination = addressLines.joined(separator: ", ")
+        let pickupAddressLines = addressLines(in: lines, from: rows[0].index + 1, to: rows[1].index)
+        let destinationLines = addressLines(in: lines, from: rows[1].index + 1, to: lines.count)
+        if !pickupAddressLines.isEmpty {
+            offer.pickupAddress = pickupAddressLines.joined(separator: ", ")
+        }
+        if !destinationLines.isEmpty {
+            offer.destination = destinationLines.joined(separator: ", ")
         }
         return .complete(offer)
+    }
+
+    private static func addressLines(in lines: [String], from start: Int, to end: Int) -> [String] {
+        guard start < end, start >= 0, end <= lines.count else { return [] }
+        return lines[start..<end].filter { line in
+            let value = line.trimmingCharacters(in: .whitespacesAndNewlines)
+            guard !value.isEmpty, value.rangeOfCharacter(from: .letters) != nil,
+                  !value.localizedCaseInsensitiveContains("R$"),
+                  !value.localizedCaseInsensitiveContains("Tenho interesse"),
+                  !value.localizedCaseInsensitiveContains("Aceitar"),
+                  metrics(value) == nil else { return false }
+            if value.range(of: #"^\s*\d+[,.]\d{1,2}\s*\(\d+\)\s*$"#, options: .regularExpression) != nil { return false }
+            if value.localizedCaseInsensitiveContains("est. de") || value.localizedCaseInsensitiveContains("por km") { return false }
+            return true
+        }.prefix(2).map { $0 }
     }
 
     private static func metrics(_ text: String) -> (minutes: Double, km: Double)? {
@@ -153,11 +189,9 @@ enum RadarOfferParser {
 struct RadarDecisionSettings {
     let fuelCostPerKilometer: Double
     let targetNetPerHour: Double
-    let preferredMinimumFare: Double
     var repositionKilometers: Double = 0
     var repositionMinutes: Double = 0
     var idleMinutes: Double = 0
-    var exceptionalMultiplier: Double = 1.5
 }
 
 enum RadarDecision {
@@ -180,9 +214,7 @@ enum RadarDecisionEngine {
               settings.fuelCostPerKilometer.isFinite, settings.targetNetPerHour.isFinite,
               settings.repositionKilometers.isFinite, settings.repositionKilometers >= 0,
               settings.repositionMinutes.isFinite, settings.repositionMinutes >= 0,
-              settings.idleMinutes.isFinite, settings.idleMinutes >= 0,
-              settings.preferredMinimumFare.isFinite, settings.preferredMinimumFare > 0,
-              settings.exceptionalMultiplier.isFinite, settings.exceptionalMultiplier >= 1 else {
+              settings.idleMinutes.isFinite, settings.idleMinutes >= 0 else {
             return .insufficient(reason: "Parâmetros inválidos.")
         }
         let fuel = (kilometers + settings.repositionKilometers) * settings.fuelCostPerKilometer
@@ -193,21 +225,23 @@ enum RadarDecisionEngine {
             return .reject(reason: "O combustível estimado consome o valor da corrida.", estimatedNet: net, netPerHour: netPerHour)
         }
 
-        // Fare size never raises the profitability requirement: short trips
-        // compete on the same fuel-adjusted return per minute as long trips.
-        let threshold = settings.targetNetPerHour
-        if netPerHour >= threshold {
-            let special = offer.fare >= max(50, settings.preferredMinimumFare * 2)
-            let note = special ? (settings.idleMinutes >= 10 ? "Oportunidade de valor elevado após ociosidade; rentabilidade acima da meta." : "Oportunidade de valor elevado; rentabilidade acima da meta.") : offer.fare >= settings.preferredMinimumFare
-                ? "Valor por hora após combustível acima da meta."
-                : "Corrida de valor baixo com retorno por minuto após combustível acima da meta."
+        // No fixed fare floor: every offer uses the same net hourly target.
+        // Total time includes pickup + trip, plus confirmed reposition/idle time.
+        let target = settings.targetNetPerHour
+        if netPerHour >= target {
+            let note = settings.idleMinutes >= 10
+                ? "Rentabilidade líquida por hora atinge a meta, considerando a espera estimada no destino."
+                : "Rentabilidade líquida por hora após combustível atinge a meta."
             return .accept(reason: note, estimatedNet: net, netPerHour: netPerHour)
         }
 
-        if netPerHour >= threshold * 0.9 {
-            return .caution(reason: "Até 10% abaixo da meta após combustível; avalie o destino. Não prevê outra corrida.", estimatedNet: net, netPerHour: netPerHour)
+        if netPerHour >= target * 0.9 {
+            return .caution(reason: "Até 10% abaixo da meta líquida por hora após combustível; avalie o destino.",
+                            estimatedNet: net, netPerHour: netPerHour)
         }
-        return .reject(reason: "Valor por hora após combustível abaixo da faixa de atenção.", estimatedNet: net, netPerHour: netPerHour)
+
+        return .reject(reason: "Rentabilidade líquida por hora após combustível abaixo da faixa de atenção.",
+                       estimatedNet: net, netPerHour: netPerHour)
     }
 }
 

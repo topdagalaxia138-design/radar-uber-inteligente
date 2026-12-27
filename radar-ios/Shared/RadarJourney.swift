@@ -30,6 +30,21 @@ struct RadarJourneyState: Codable {
         else { journeys[i].interrupted = true }
         journeys[i].lastHeartbeat = date
     }
+
+    // Keep ReplayKit running, but split the GPS journey at Monday 04:00 so
+    // weekly distance and tracked time are assigned to the correct week.
+    mutating func rolloverIfNeeded(at date: Date) {
+        guard let id = currentID,
+              let index = journeys.firstIndex(where: { $0.id == id && $0.endedAt == nil }) else { return }
+        let boundary = RadarFinanceParser.weekInterval(at: date).start
+        guard journeys[index].startedAt < boundary,
+              journeys[index].lastHeartbeat < boundary,
+              date >= boundary else { return }
+        heartbeat(at: boundary)
+        finish(at: boundary)
+        start(at: boundary)
+        heartbeat(at: date)
+    }
     mutating func finish(at date: Date, interrupted: Bool = false) {
         heartbeat(at: date)
         guard let i = journeys.firstIndex(where: { $0.id == currentID && $0.endedAt == nil }) else { return }

@@ -156,7 +156,11 @@ final class SampleHandler: RPBroadcastSampleHandler {
         }
         if now - journeyHeartbeatAt >= 10 {
             journeyHeartbeatAt = now
-            RadarEnvironment.journeyStore?.update { $0.heartbeat(at: Date()) }
+            let heartbeatDate = Date()
+            RadarEnvironment.journeyStore?.update {
+                $0.rolloverIfNeeded(at: heartbeatDate)
+                $0.heartbeat(at: heartbeatDate)
+            }
         }
         if RadarRuntimePolicy.shouldStopForHeat(thermalLevel: level) {
             if now - heartbeatAt >= 2 {
@@ -512,17 +516,27 @@ final class SampleHandler: RPBroadcastSampleHandler {
             adaptiveTarget = RadarDurationCalibration.adjustedTarget(base: financialTarget, regional: regionalTarget, minutes: minutes, predicted: prediction)
         }
         var settings = RadarDecisionSettings(fuelCostPerKilometer: fuel,
-            targetNetPerHour: adaptiveTarget, preferredMinimumFare: 25)
-        settings.idleMinutes = max(0, defaults?.double(forKey: "confirmedIdleMinutes") ?? 0)
+            targetNetPerHour: adaptiveTarget)
+        let configuredIdle = max(0, defaults?.double(forKey: "confirmedIdleMinutes") ?? 0)
+        let turnover = offer.platform == .uber
+            ? RadarRealizedStrategy.expectedTurnover(destination: offer.destination,
+                afterTripMinutes: offer.totalMinutes ?? 0, receipts: regionalReceipts, now: now)
+            : nil
+        settings.idleMinutes = max(configuredIdle, turnover?.minutes ?? 0)
         let decision = RadarDecisionEngine.evaluate(offer, settings: settings)
         var strategy: String?
+        if let turnover {
+            strategy = String(format: "Histórico após este destino: cerca de %.0f min até a próxima aceitação (%d observações em %d dias).",
+                turnover.minutes, turnover.samples, turnover.days)
+        }
         if let minutes = offer.totalMinutes, let km = offer.totalKilometers,
            let tripKm = offer.tripKilometers,
            let allowance = RadarRealizedStrategy.affordableEmptyMinutes(fare: offer.fare, tripMinutes: minutes,
                 tripKm: km, emptyKm: tripKm, fuelPerKm: fuel, targetPerHour: adaptiveTarget) {
-            strategy = allowance < 0
+            let allowanceNote = allowance < 0
                 ? "Retorno vazio de mesma distância compromete a meta."
                 : String(format: "Retorno vazio de mesma distância: até %.0f min para manter a meta.", allowance)
+            strategy = [strategy, allowanceNote].compactMap { $0 }.joined(separator: " ")
         }
         if let pace {
             let budgetNote = String(format: "Meta financeira por hora após combustível: R$ %.2f.", pace.recommendedHourly)

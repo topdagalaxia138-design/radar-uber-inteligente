@@ -10,7 +10,7 @@ final class RadarEndToEndTests: XCTestCase {
     func testOfferToPaymentToWeeklyProgressWithoutDuplicate() throws {
         let text = "UberX\nR$ 65,00\n5 min (3 km)\n33 min (25,7 km)\nDestino de teste\nAceitar"
         guard case .complete(let offer) = RadarOfferParser.parse(text) else { return XCTFail("Offer not parsed") }
-        let settings = RadarDecisionSettings(fuelCostPerKilometer: 0.307, targetNetPerHour: 40, preferredMinimumFare: 25)
+        let settings = RadarDecisionSettings(fuelCostPerKilometer: 0.307, targetNetPerHour: 40)
         guard case .accept = RadarDecisionEngine.evaluate(offer, settings: settings) else { return XCTFail("Expected approval") }
         var finance = RadarFinanceState()
         finance.observe(.init(screen: "Ganhos", values: [.weeklyTrips: 31], weekKey: RadarFinanceParser.weekKey(at: now)), at: now)
@@ -212,4 +212,96 @@ final class RadarEndToEndTests: XCTestCase {
         XCTAssertEqual(distance.readings[0].fuelCost, 10.38, accuracy: 0.001)
         XCTAssertEqual(distance.readings[0].fuelLiters, 2, accuracy: 0.001)
     }
+
+    func testLowFareCanPassBySameHourlyTarget() {
+        let lowFare = RadarOffer(fare: 20, pickupMinutes: 2, tripMinutes: 8,
+            pickupKilometers: 0.5, tripKilometers: 2, rawText: "")
+        let settings = RadarDecisionSettings(fuelCostPerKilometer: 0.30,
+            targetNetPerHour: 40)
+        guard case .accept = RadarDecisionEngine.evaluate(lowFare, settings: settings) else {
+            return XCTFail("A low fare should pass when it meets the same net hourly target")
+        }
+
+        let weakLowFare = RadarOffer(fare: 8, pickupMinutes: 5, tripMinutes: 10,
+            pickupKilometers: 1, tripKilometers: 4, rawText: "")
+        guard case .reject = RadarDecisionEngine.evaluate(weakLowFare, settings: settings) else {
+            return XCTFail("A low fare below the net hourly target must be rejected")
+        }
+    }
+
+    func testLearnedTurnoverUsesFiveSamplesAcrossIndependentDays() {
+        let formatter = ISO8601DateFormatter()
+        let now = formatter.date(from: "2026-12-27T15:00:00Z")! // 12:00 in Sao Paulo
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.timeZone = TimeZone(identifier: "America/Sao_Paulo")!
+        let destination = "Rua Coronel Marcos Rovaris, Criciúma - SC"
+        let nextDestination = "Rua Sete de Setembro, Içara - SC"
+        let gaps = [8.0, 10.0, 12.0, 14.0, 40.0]
+        var receipts: [RadarReceipt] = []
+
+        func receipt(id: String, accepted: Date, completed: Date, destination: String) -> RadarReceipt {
+            let offer = RadarOffer(fare: 25, pickupMinutes: 3, tripMinutes: 12,
+                pickupKilometers: 1, tripKilometers: 5, rawText: "", destination: destination)
+            var value = RadarReceipt(id: id, startedAt: accepted, updatedAt: completed)
+            value.acceptedAt = accepted
+            value.completedAt = completed
+            value.offer = RadarTripOfferSnapshot(offer, at: accepted)
+            return value
+        }
+
+        for (index, gap) in gaps.enumerated() {
+            let day = calendar.date(byAdding: .day, value: -(index + 1), to: now)!
+            let arrival = calendar.date(bySettingHour: 14, minute: 0, second: 0, of: day)!
+            let accepted = arrival.addingTimeInterval(-30 * 60)
+            let nextAccepted = arrival.addingTimeInterval(gap * 60)
+            receipts.append(receipt(id: "arrive-\(index)", accepted: accepted,
+                completed: arrival, destination: destination))
+            receipts.append(receipt(id: "next-\(index)", accepted: nextAccepted,
+                completed: nextAccepted.addingTimeInterval(20 * 60), destination: nextDestination))
+        }
+
+        let estimate = RadarRealizedStrategy.expectedTurnover(destination: destination,
+            afterTripMinutes: 120, receipts: receipts, now: now)
+        XCTAssertEqual(estimate?.minutes, 12)
+        XCTAssertEqual(estimate?.samples, 5)
+        XCTAssertEqual(estimate?.days, 5)
+        XCTAssertNil(RadarRealizedStrategy.expectedTurnover(destination: destination,
+            afterTripMinutes: 120, receipts: Array(receipts.prefix(4)), now: now))
+    }
+
+    func testTurnoverTimeCanChangeShortTripDecision() {
+        let shortTrip = RadarOffer(fare: 18, pickupMinutes: 1, tripMinutes: 9,
+            pickupKilometers: 0.5, tripKilometers: 2, rawText: "")
+        var immediate = RadarDecisionSettings(fuelCostPerKilometer: 0.30,
+            targetNetPerHour: 40)
+        guard case .accept = RadarDecisionEngine.evaluate(shortTrip, settings: immediate) else {
+            return XCTFail("Short trip should pass when the next-trip interval is negligible")
+        }
+        immediate.idleMinutes = 25
+        guard case .reject = RadarDecisionEngine.evaluate(shortTrip, settings: immediate) else {
+            return XCTFail("A long expected turnover should be included in the effective hourly return")
+        }
+    }
+
+
+    func testActiveJourneyRollsAtOperationalWeekWithoutInterruptingBroadcast() {
+        let formatter = ISO8601DateFormatter()
+        let boundary = formatter.date(from: "2026-12-28T07:00:00Z")!
+        var state = RadarJourneyState()
+        state.start(at: boundary.addingTimeInterval(-30))
+        state.heartbeat(at: boundary.addingTimeInterval(-10))
+        state.rolloverIfNeeded(at: boundary.addingTimeInterval(10))
+
+        XCTAssertEqual(state.journeys.count, 2)
+        let previous = state.journeys[0]
+        let current = state.journeys[1]
+        XCTAssertEqual(previous.endedAt, boundary)
+        XCTAssertFalse(previous.interrupted)
+        XCTAssertEqual(previous.trackedSeconds, 30, accuracy: 0.001)
+        XCTAssertEqual(current.startedAt, boundary)
+        XCTAssertEqual(current.trackedSeconds, 10, accuracy: 0.001)
+        XCTAssertFalse(current.interrupted)
+        XCTAssertEqual(state.currentID, current.id)
+    }
+
 }

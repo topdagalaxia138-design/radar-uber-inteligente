@@ -30,7 +30,7 @@ final class RadarPrecisionTests: XCTestCase {
         XCTAssertEqual(offer.fare, 29.78)
         XCTAssertEqual(offer.totalMinutes, 22)
         XCTAssertEqual(offer.totalKilometers!, 14.5, accuracy: 0.001)
-        let settings = RadarDecisionSettings(fuelCostPerKilometer: 0.28, targetNetPerHour: 40, preferredMinimumFare: 25)
+        let settings = RadarDecisionSettings(fuelCostPerKilometer: 0.28, targetNetPerHour: 40)
         guard case .accept(_, let net, let perHour) = RadarDecisionEngine.evaluate(offer, settings: settings) else { return XCTFail() }
         XCTAssertEqual(net, 25.72, accuracy: 0.001)
         XCTAssertEqual(perHour, 70.14545, accuracy: 0.001)

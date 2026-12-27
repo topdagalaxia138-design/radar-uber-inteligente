@@ -7,16 +7,16 @@ import CoreML
 final class RadarProductFlowTests: XCTestCase {
     let now = ISO8601DateFormatter().date(from: "2026-11-24T15:00:00Z")!
     func testThreeBandsAndZeroMarginNeverTurnsYellow() {
-        let settings = RadarDecisionSettings(fuelCostPerKilometer: 0, targetNetPerHour: 40, preferredMinimumFare: 25)
+        let settings = RadarDecisionSettings(fuelCostPerKilometer: 0, targetNetPerHour: 40)
         func decide(_ fare: Double) -> RadarDecision {
             RadarDecisionEngine.evaluate(RadarOffer(fare: fare, pickupMinutes: 2, tripMinutes: 8,
                 pickupKilometers: 1, tripKilometers: 2, rawText: ""), settings: settings)
         }
-        guard case .accept = decide(7) else { return XCTFail() }
-        guard case .caution = decide(6.4) else { return XCTFail() }
+        guard case .accept = decide(10) else { return XCTFail() }
+        guard case .caution = decide(6.2) else { return XCTFail() }
         guard case .reject = decide(5.9) else { return XCTFail() }
-        XCTAssertEqual(RadarDecisionNotice(decide(6.4), destination: nil)?.title, "🟡 RADAR • ATENÇÃO")
-        let expensive = RadarDecisionSettings(fuelCostPerKilometer: 10, targetNetPerHour: 40, preferredMinimumFare: 25)
+        XCTAssertEqual(RadarDecisionNotice(decide(6.2), destination: nil)?.title, "🟡 RADAR • ATENÇÃO")
+        let expensive = RadarDecisionSettings(fuelCostPerKilometer: 10, targetNetPerHour: 40)
         guard case .reject = RadarDecisionEngine.evaluate(RadarOffer(fare: 5, pickupMinutes: 2, tripMinutes: 8,
             pickupKilometers: 1, tripKilometers: 2, rawText: ""), settings: expensive) else { return XCTFail() }
     }

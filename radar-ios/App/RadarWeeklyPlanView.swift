@@ -9,10 +9,13 @@ struct RadarWeeklyPlanView: View {
     @AppStorage("vehicleOwnership", store: RadarEnvironment.sharedDefaults) private var ownership = RadarVehicleOwnership.rented.rawValue
     @AppStorage("monthlyVehicleBudget", store: RadarEnvironment.sharedDefaults) private var vehicleBudget = 0.0
     @AppStorage("plannedWeeklyPassBudget", store: RadarEnvironment.sharedDefaults) private var passBudget = -1.0
-    private enum NumberField: Hashable { case rental, vehicle, goal, pass }
+    @AppStorage("minimumBenefitKilometers", store: RadarEnvironment.sharedDefaults) private var minimumBenefitKilometers = 1500.0
+    private enum NumberField: Hashable { case rental, vehicle, goal, pass, kilometers }
     @FocusState private var editingNumber: NumberField?
     @State private var finance = RadarFinanceState()
     @State private var payments = RadarPaymentState()
+    @State private var journeys = RadarJourneyState()
+    @State private var distances = RadarDistanceState()
     @State private var clock = Date()
     @State private var financeStatus = "Abra uma tela de ganhos ou saldo na Uber com Radar Leitura ativo."
 
@@ -129,14 +132,36 @@ struct RadarWeeklyPlanView: View {
                     .font(.caption)
             }
             if ownership == RadarVehicleOwnership.rented.rawValue {
-            Section("Objetivo de 80 corridas") {
+            Section("Objetivos semanais do veículo") {
                 let progress = RadarTripProgress(finance: finance, payments: payments, now: clock)
+                let interval = RadarFinanceParser.weekInterval(at: clock)
+                let weekly = RadarPeriodPerformance.calculate(from: interval.start, until: min(interval.end, clock),
+                    journeys: journeys, distances: distances, payments: payments, purchases: [])
+                let kilometerTarget = minimumBenefitKilometers.isFinite && minimumBenefitKilometers > 0
+                    ? minimumBenefitKilometers : 1500
                 Text(progress.label)
-                if let remaining = progress.remaining { Text("Faltam \(remaining) para a meta de 80") }
-                Text("Acompanhamento provisório após a última leitura oficial. Benefício depende da locadora; captura parcial não comprova elegibilidade.").font(.caption)
-                Text("Ofertas analisadas não são usadas como viagens concluídas. A semana anterior não é somada à atual.")
+                if let remaining = progress.remaining { Text("Faltam \\(remaining) para a meta de 80 corridas") }
+                HStack {
+                    Text("Meta semanal de quilômetros")
+                    Spacer()
+                    TextField("1500", value: $minimumBenefitKilometers, format: .number)
+                        .focused($editingNumber, equals: .kilometers)
+                        .keyboardType(.decimalPad)
+                        .multilineTextAlignment(.trailing)
+                        .frame(width: 100)
+                }
+                if let kilometers = weekly.kilometers {
+                    ProgressView(value: min(kilometers, kilometerTarget), total: kilometerTarget)
+                    Text(String(format: "Quilometragem GPS acompanhada: %.0f / %.0f km", kilometers, kilometerTarget))
+                    Text(String(format: "Faltam %.0f km para a referência semanal.", max(0, kilometerTarget - kilometers)))
+                } else {
+                    Text("Quilometragem GPS ainda não disponível. Ative o acompanhamento de GPS em Jornada e resultado.")
+                        .foregroundStyle(.secondary)
+                }
+                Text("A quilometragem representa apenas os trechos acompanhados pelo GPS; jornadas interrompidas ou sem GPS podem ficar de fora. Não comprova sozinha a elegibilidade oficial da locadora.")
+                    .font(.caption).foregroundStyle(.orange)
+                Text("A referência de 80 corridas e a meta de quilômetros devem ser cumpridas juntas quando exigidas pela locadora. Ofertas analisadas não contam como viagens concluídas; a semana anterior não é somada à atual.")
                     .font(.caption)
-            }
             }
             Section("Como interpretar o saldo") {
                 Text("Dinheiro recebido diretamente e pagamentos na sua maquininha entram no seu caixa; não abatem automaticamente o aluguel na Uber.")
@@ -145,11 +170,14 @@ struct RadarWeeklyPlanView: View {
                     .font(.caption)
             }
         }
+        }
         .task {
             while !Task.isCancelled {
                 clock = Date()
                 finance = RadarEnvironment.financeStore?.load() ?? RadarFinanceState()
                 payments = RadarEnvironment.paymentStore?.load() ?? RadarPaymentState()
+                journeys = RadarEnvironment.journeyStore?.load() ?? RadarJourneyState()
+                distances = RadarEnvironment.distanceStore?.load() ?? RadarDistanceState()
                 financeStatus = RadarEnvironment.readingStore?.load()?.financeReadStatus
                     ?? "Abra uma tela de ganhos ou saldo na Uber com Radar Leitura ativo."
                 try? await Task.sleep(nanoseconds: 1_000_000_000)

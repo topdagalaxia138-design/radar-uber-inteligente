@@ -176,5 +176,56 @@ final class RadarFinanceParserTests: XCTestCase {
         let state = try JSONDecoder().decode(RadarFinanceState.self, from: Data(#"{"observations":[]}"#.utf8))
         XCTAssertNil(state.movements)
     }
+
+    func testOperationalWeekStartsMondayAtFourInSaoPaulo() {
+        let formatter = ISO8601DateFormatter()
+        let before = formatter.date(from: "2026-12-28T06:59:00Z")! // 03:59 local
+        let boundary = formatter.date(from: "2026-12-28T07:00:00Z")! // 04:00 local
+        XCTAssertEqual(RadarFinanceParser.weekKey(at: before), "2026-12-21")
+        XCTAssertEqual(RadarFinanceParser.weekKey(at: boundary), "2026-12-28")
+        let interval = RadarFinanceParser.weekInterval(at: before)
+        XCTAssertEqual(interval.start, formatter.date(from: "2026-12-21T07:00:00Z"))
+        XCTAssertEqual(interval.end, boundary)
+    }
+
+    func testWalletMovementsAndWeeklyLedgerShareFourAMBoundary() {
+        let formatter = ISO8601DateFormatter()
+        let before = formatter.date(from: "2026-12-28T06:59:00Z")!
+        let boundary = formatter.date(from: "2026-12-28T07:00:00Z")!
+        let now = boundary.addingTimeInterval(60)
+        var finance = RadarFinanceState()
+        finance.movements = [
+            .init(occurredAt: before, amount: -10, kind: .rentalDebit, product: nil),
+            .init(occurredAt: boundary, amount: -20, kind: .rentalDebit, product: nil)
+        ]
+        XCTAssertEqual(finance.capturedThisWeek(now: now).map(\.amount), [-20])
+        var ledger = RadarWeeklyLedger()
+        ledger.referenceDate = now
+        XCTAssertEqual(ledger.weekInterval.start, boundary)
+    }
+
+    func testDateRangeBeforeMondayFourBelongsToPreviousOperationalWeek() {
+        let formatter = ISO8601DateFormatter()
+        let before = formatter.date(from: "2026-12-28T06:59:00Z")!
+        let text = "Uber Driver\nGanhos\n21 de dez. - 27 de dez.\nTotal de ganhos\nR$ 100,00\nViagens\n5"
+        let reading = RadarFinanceParser.parse(text, now: before)
+        XCTAssertEqual(reading?.weekKey, "2026-12-21")
+        XCTAssertEqual(reading?.values[.weeklyTrips], 5)
+    }
+
+
+    func testNegativeWalletBalanceCarriesAcrossOperationalWeek() {
+        let formatter = ISO8601DateFormatter()
+        let before = formatter.date(from: "2026-12-28T06:59:00Z")!
+        let after = formatter.date(from: "2026-12-28T07:01:00Z")!
+        var state = RadarFinanceState()
+        let reading = RadarFinanceReading(screen: "Ganhos",
+            values: [.walletBalance: -321.45, .weeklyEarnings: -90],
+            weekKey: RadarFinanceParser.weekKey(at: before))
+        state.observe(reading, at: before)
+        XCTAssertEqual(state.latest(.walletBalance, now: after)?.value, -321.45)
+        XCTAssertNil(state.latest(.weeklyEarnings, now: after))
+    }
+
 }
 

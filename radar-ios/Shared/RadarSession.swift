@@ -35,15 +35,7 @@ struct RadarWeeklyLedger: Codable {
     var referenceDate: Date? = nil
 
     var weekInterval: DateInterval {
-        var calendar = Calendar(identifier: .gregorian)
-        calendar.timeZone = TimeZone(identifier: "America/Sao_Paulo")!
-        calendar.firstWeekday = 2
-        let date = referenceDate ?? Date()
-        let shifted = calendar.date(byAdding: .hour, value: -4, to: date)!
-        let monday = calendar.dateInterval(of: .weekOfYear, for: shifted)!.start
-        let start = calendar.date(bySettingHour: 4, minute: 0, second: 0, of: monday)!
-        let end = calendar.date(byAdding: .day, value: 7, to: start)!
-        return DateInterval(start: start, end: end)
+        RadarFinanceParser.weekInterval(at: referenceDate ?? Date())
     }
     var weeklyTrips: [RadarCompletedTrip] {
         let interval = weekInterval

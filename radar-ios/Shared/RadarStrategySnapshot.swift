@@ -14,7 +14,7 @@ struct RadarStrategySnapshot {
         var calendar = Calendar(identifier: .gregorian)
         calendar.timeZone = TimeZone(identifier: "America/Sao_Paulo")!
         calendar.firstWeekday = 2
-        let start = calendar.dateInterval(of: .weekOfYear, for: now)!.start
+        let start = RadarFinanceParser.weekInterval(at: now).start
         let week = RadarPeriodPerformance.calculate(from: start, until: now, journeys: journeys,
             distances: distances, payments: payments, purchases: purchases)
         let today = RadarPeriodPerformance.calculate(from: calendar.startOfDay(for: now), until: now,

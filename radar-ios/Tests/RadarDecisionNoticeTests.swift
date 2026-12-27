@@ -2,7 +2,7 @@ import XCTest
 @testable import RadarCore
 
 final class RadarDecisionNoticeTests: XCTestCase {
-    let settings = RadarDecisionSettings(fuelCostPerKilometer: 0.28, targetNetPerHour: 40, preferredMinimumFare: 25)
+    let settings = RadarDecisionSettings(fuelCostPerKilometer: 0.28, targetNetPerHour: 40)
     func offer(_ fare: Double, _ minutes: Double, _ km: Double) -> RadarOffer {
         RadarOffer(fare: fare, pickupMinutes: 0, tripMinutes: minutes,
                    pickupKilometers: 0, tripKilometers: km, rawText: "")
@@ -21,11 +21,11 @@ final class RadarDecisionNoticeTests: XCTestCase {
         XCTAssertTrue(notice?.title.contains("🔴") == true)
         XCTAssertTrue(notice?.title.contains("NÃO PEGAR") == true)
     }
-    func testSmallFareMeetingNormalTargetIsAccepted() {
+    func testSmallFareBelowTwentyFivePassesWhenHourlyTargetMet() {
         let notice = RadarDecisionNotice(RadarDecisionEngine.evaluate(offer(9.40, 12, 3.5), settings: settings), destination: nil)
         XCTAssertEqual(notice?.accepted, true)
     }
-    func testSmallExceptionalFareStillPassesAgreedException() {
+    func testSmallFarePassesWhenHourlyTargetIsExceeded() {
         let notice = RadarDecisionNotice(RadarDecisionEngine.evaluate(offer(9.40, 6, 3.5), settings: settings), destination: nil)
         XCTAssertEqual(notice?.accepted, true)
     }
