@@ -66,6 +66,9 @@ struct RadarOperationsView: View {
         }
     }
     private func performanceInterval(_ component: Calendar.Component) -> DateInterval? {
+        if component == .weekOfYear {
+            return RadarFinanceParser.weekInterval(at: now)
+        }
         var calendar = Calendar(identifier: .gregorian)
         calendar.timeZone = TimeZone(identifier: "America/Sao_Paulo")!
         calendar.firstWeekday = 2
