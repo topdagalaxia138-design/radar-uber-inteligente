@@ -14,8 +14,8 @@ final class RadarShortTripTests: XCTestCase {
         XCTAssertEqual(hourly / 60, 1.022857, accuracy: 0.001)
         XCTAssertTrue(RadarDecisionNotice(decision, destination: nil)!.subtitle.contains("1.02/min"))
     }
-    func testSevenReaisCanPassWithoutExceptionalMultiplier() {
-        guard case .accept = RadarDecisionEngine.evaluate(offer(7, minutes: 8, km: 4), settings: settings) else { return XCTFail() }
+    func testSevenReaisDoesNotMeetExceptionalHourlyThreshold() {
+        guard case .reject = RadarDecisionEngine.evaluate(offer(7, minutes: 8, km: 4), settings: settings) else { return XCTFail() }
     }
     func testLongPickupStillRejectsSmallFare() {
         guard case .reject = RadarDecisionEngine.evaluate(offer(8, minutes: 20, km: 8), settings: settings) else { return XCTFail() }
@@ -23,9 +23,8 @@ final class RadarShortTripTests: XCTestCase {
     func testGrossOneRealPerMinuteDoesNotHideFuelCost() {
         guard case .reject = RadarDecisionEngine.evaluate(offer(8, minutes: 8, km: 12), settings: settings) else { return XCTFail() }
     }
-    func testCrossingTwentyFiveDoesNotChangeThreshold() {
-        for fare in [24.99, 25.0] {
-            guard case .accept = RadarDecisionEngine.evaluate(offer(fare, minutes: 30, km: 10), settings: settings) else { return XCTFail() }
-        }
+    func testCrossingTwentyFiveAppliesExceptionalThreshold() {
+        guard case .reject = RadarDecisionEngine.evaluate(offer(24.99, minutes: 30, km: 10), settings: settings) else { return XCTFail() }
+        guard case .accept = RadarDecisionEngine.evaluate(offer(25.0, minutes: 30, km: 10), settings: settings) else { return XCTFail() }
     }
 }
