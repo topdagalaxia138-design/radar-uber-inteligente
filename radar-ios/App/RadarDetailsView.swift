@@ -68,7 +68,7 @@ struct RadarDetailsView: View {
                             .multilineTextAlignment(.trailing)
                             .frame(width: 125)
                     }
-                    Text("Corridas abaixo de R$ 25 usam a mesma meta das demais: retorno por minuto após combustível. Sem meta, o Radar não libera PEGAR.")
+                    Text("Corridas abaixo de R$ 25 só passam quando o retorno líquido por hora atinge 1,5 vez sua meta. Sem meta, o Radar não libera PEGAR.")
                         .font(.caption)
                         .foregroundStyle(.secondary)
                 }
@@ -86,7 +86,7 @@ struct RadarDetailsView: View {
                 }.buttonStyle(.borderedProminent)
                 Text("Teste real: análise após combustível")
                     .font(.headline)
-                Text("Aluguel, Passe e saldo semanal ainda não entram nesta recomendação.")
+                Text("Aluguel e Passe entram no alvo por hora quando configurados no planejamento semanal. O saldo da carteira permanece separado e não é tratado automaticamente como lucro ou aluguel.")
                     .font(.caption).foregroundStyle(.secondary)
                 Text("Transmissão de tela").font(.headline)
                 BroadcastPicker()
