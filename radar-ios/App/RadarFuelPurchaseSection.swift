@@ -57,7 +57,11 @@ struct RadarFuelPurchaseSection: View {
         }
         Section("Total abastecido") {
             ForEach([Calendar.Component.day, .weekOfYear, .month], id: \.self) { period in
-                if let interval = calendar.dateInterval(of: period, for: Date()) {
+                let reference = Date()
+                let interval = period == .weekOfYear
+                    ? RadarFinanceParser.weekInterval(at: reference)
+                    : calendar.dateInterval(of: period, for: reference)
+                if let interval {
                     let s = RadarFuelLedger.summary(entries, from: interval.start, until: interval.end)
                     LabeledContent(period == .day ? "Hoje" : period == .weekOfYear ? "Semana" : "Mês") {
                         VStack(alignment: .trailing) {
