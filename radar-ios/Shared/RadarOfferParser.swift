@@ -193,21 +193,29 @@ enum RadarDecisionEngine {
             return .reject(reason: "O combustível estimado consome o valor da corrida.", estimatedNet: net, netPerHour: netPerHour)
         }
 
-        // Fare size never raises the profitability requirement: short trips
-        // compete on the same fuel-adjusted return per minute as long trips.
-        let threshold = settings.targetNetPerHour
+        // Low fares are accepted only when their fuel-adjusted hourly return
+        // is exceptional; a nearby pickup alone must not make a weak fare pass.
+        let belowPreferredFare = offer.fare < settings.preferredMinimumFare
+        let threshold = settings.targetNetPerHour * (belowPreferredFare ? settings.exceptionalMultiplier : 1)
         if netPerHour >= threshold {
             let special = offer.fare >= max(50, settings.preferredMinimumFare * 2)
-            let note = special ? (settings.idleMinutes >= 10 ? "Oportunidade de valor elevado após ociosidade; rentabilidade acima da meta." : "Oportunidade de valor elevado; rentabilidade acima da meta.") : offer.fare >= settings.preferredMinimumFare
-                ? "Valor por hora após combustível acima da meta."
-                : "Corrida de valor baixo com retorno por minuto após combustível acima da meta."
+            let note = belowPreferredFare
+                ? String(format: "Valor abaixo de R$ %.0f; retorno após combustível supera %.1fx a meta.", settings.preferredMinimumFare, settings.exceptionalMultiplier)
+                : special ? (settings.idleMinutes >= 10 ? "Oportunidade de valor elevado após ociosidade; rentabilidade acima da meta." : "Oportunidade de valor elevado; rentabilidade acima da meta.")
+                : "Valor por hora após combustível acima da meta."
             return .accept(reason: note, estimatedNet: net, netPerHour: netPerHour)
         }
 
         if netPerHour >= threshold * 0.9 {
-            return .caution(reason: "Até 10% abaixo da meta após combustível; avalie o destino. Não prevê outra corrida.", estimatedNet: net, netPerHour: netPerHour)
+            let reason = belowPreferredFare
+                ? String(format: "Valor abaixo de R$ %.0f; retorno está até 10%% abaixo do critério excepcional de %.1fx.", settings.preferredMinimumFare, settings.exceptionalMultiplier)
+                : "Até 10% abaixo da meta após combustível; avalie o destino. Não prevê outra corrida."
+            return .caution(reason: reason, estimatedNet: net, netPerHour: netPerHour)
         }
-        return .reject(reason: "Valor por hora após combustível abaixo da faixa de atenção.", estimatedNet: net, netPerHour: netPerHour)
+        let rejection = belowPreferredFare
+            ? String(format: "Valor abaixo de R$ %.0f e retorno inferior ao critério excepcional de %.1fx a meta.", settings.preferredMinimumFare, settings.exceptionalMultiplier)
+            : "Valor por hora após combustível abaixo da faixa de atenção."
+        return .reject(reason: rejection, estimatedNet: net, netPerHour: netPerHour)
     }
 }
 
